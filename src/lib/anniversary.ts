@@ -47,6 +47,20 @@ export const DEFAULT_SECRET_NOTE: SecretNote = {
 
 export const DEFAULT_GATE_PROMPT = "Before you enter, whisper the special name I call you…";
 
+export const DEFAULT_REASONS = [
+  "The way you laugh before you finish the joke.",
+  "How every ordinary day feels softer with you in it.",
+  "You believe in me, even on the days I don't.",
+  "Your hand finding mine without looking.",
+  "The way you make any place feel like home.",
+  "Because with you, I am the best version of me.",
+] as const;
+
+export const reasonsSchema = z
+  .array(z.string().trim().min(1, "Each reason needs text").max(240))
+  .min(1, "Add at least one reason")
+  .max(12, "Up to 12 reasons fit best");
+
 export const accessGateUpdateSchema = z.object({
   isOpen: z.boolean(),
   requireQr: z.boolean(),
@@ -79,7 +93,12 @@ export type Photo = { id: string; url: string };
 export type PhotoSet = { hero: Photo | null; gallery: Photo[] };
 export type MusicTrack = { url: string; title: string; fileName: string; storagePath: string };
 export type SiteExtras = { music: MusicTrack | null; secretNote: SecretNote };
-export type UnlockedContent = { photos: PhotoSet; music: MusicTrack | null; secretNote: SecretNote };
+export type UnlockedContent = {
+  photos: PhotoSet;
+  music: MusicTrack | null;
+  secretNote: SecretNote;
+  reasons: string[];
+};
 export type SavedPlan = {
   id: string;
   planDate: string;
