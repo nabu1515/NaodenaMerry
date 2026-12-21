@@ -5,6 +5,7 @@ export const HER_NAME = "Mi Reina";
 export const ANNIVERSARY_ISO = "2027-01-06";
 export const MAX_GALLERY_PHOTOS = 10;
 export const MAX_MUSIC_SIZE_BYTES = 15 * 1024 * 1024;
+export const DEFAULT_MAX_OPENS = 2;
 
 export const TIME_OPTIONS = ["6:00 PM", "7:00 PM", "8:00 PM", "9:00 PM"] as const;
 
@@ -21,6 +22,23 @@ export const FOOD_OPTIONS = [
   { label: "Steak & red wine", hint: "Classic and rich" },
   { label: "Surprise me", hint: "I'll choose something you love" },
 ] as const;
+
+export const plannerOptionSchema = z.object({
+  label: z.string().trim().min(1, "Add a name").max(80),
+  hint: z.string().trim().max(120).default(""),
+});
+export type PlannerOption = z.infer<typeof plannerOptionSchema>;
+
+export const plannerOptionsSchema = z.object({
+  places: z.array(plannerOptionSchema).min(1, "Add at least one place").max(10),
+  foods: z.array(plannerOptionSchema).min(1, "Add at least one food option").max(10),
+});
+export type PlannerOptions = z.infer<typeof plannerOptionsSchema>;
+
+export const DEFAULT_PLANNER_OPTIONS: PlannerOptions = {
+  places: PLACE_OPTIONS.map((item) => ({ label: item.label, hint: item.hint })),
+  foods: FOOD_OPTIONS.map((item) => ({ label: item.label, hint: item.hint })),
+};
 
 export const planSchema = z.object({
   planDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
@@ -66,8 +84,12 @@ export const accessGateUpdateSchema = z.object({
   requireQr: z.boolean(),
   passcode: z.string().trim().min(1, "Enter a special name").max(80),
   promptText: z.string().trim().min(1, "Enter a prompt message").max(200),
+  maxOpens: z.number().int().min(1).max(20).default(DEFAULT_MAX_OPENS),
+  resetOpenCount: z.boolean().optional(),
 });
 export type AccessGateUpdate = z.infer<typeof accessGateUpdateSchema>;
+
+export type ClosedReason = "responded" | "manual" | "limit_reached";
 
 export type AccessGateAdmin = {
   isOpen: boolean;
@@ -75,13 +97,15 @@ export type AccessGateAdmin = {
   inviteToken: string;
   passcode: string;
   promptText: string;
-  closedReason: "responded" | "manual" | null;
+  maxOpens: number;
+  openCount: number;
+  closedReason: ClosedReason | null;
   closedAt: string | null;
 };
 
 export type GateStatus =
   | { status: "qr_required" }
-  | { status: "closed"; reason: "responded" | "manual" }
+  | { status: "closed"; reason: ClosedReason }
   | { status: "locked"; promptText: string };
 
 /** The gallery holds at most 10 photos; the opening picture is counted separately. */
@@ -89,7 +113,7 @@ export function canAddGalleryPhoto(currentCount: number): boolean {
   return currentCount < MAX_GALLERY_PHOTOS;
 }
 
-export type Photo = { id: string; url: string };
+export type Photo = { id: string; url: string; caption?: string };
 export type PhotoSet = { hero: Photo | null; gallery: Photo[] };
 export type MusicTrack = { url: string; title: string; fileName: string; storagePath: string };
 export type SiteExtras = { music: MusicTrack | null; secretNote: SecretNote };
@@ -98,6 +122,7 @@ export type UnlockedContent = {
   music: MusicTrack | null;
   secretNote: SecretNote;
   reasons: string[];
+  plannerOptions: PlannerOptions;
 };
 export type SavedPlan = {
   id: string;
