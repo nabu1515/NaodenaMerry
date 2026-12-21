@@ -3,37 +3,56 @@ import { useEffect, useState } from "react";
 
 import { MAX_GALLERY_PHOTOS, type Photo } from "@/lib/anniversary";
 
+function shufflePhotos(items: Photo[]): Photo[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 export function Gallery({ photos }: { photos: Photo[] }) {
+  const [displayPhotos, setDisplayPhotos] = useState<Photo[]>(photos);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+
+  // Shuffle randomly on the client after mount (avoids SSR hydration mismatch).
+  useEffect(() => {
+    setDisplayPhotos(photos.length > 1 ? shufflePhotos(photos) : photos);
+    setActiveIndex(null);
+  }, [photos]);
 
   // Until the owner adds photos, the ten frames wait empty.
   const frames =
-    photos.length > 0
-      ? photos.map((photo) => ({ key: photo.id, url: photo.url, caption: (photo.caption ?? "").trim() }))
+    displayPhotos.length > 0
+      ? displayPhotos.map((photo) => ({ key: photo.id, url: photo.url, caption: (photo.caption ?? "").trim() }))
       : Array.from({ length: MAX_GALLERY_PHOTOS }, (_, i) => ({ key: `empty-${i}`, url: null, caption: "" }));
 
-  const hasLightbox = activeIndex !== null && photos.length > 0;
-  const activePhoto = hasLightbox && activeIndex !== null ? photos[activeIndex] : null;
+  const hasLightbox = activeIndex !== null && displayPhotos.length > 0;
+  const activePhoto = hasLightbox && activeIndex !== null ? displayPhotos[activeIndex] : null;
   const activeCaption = (activePhoto?.caption ?? "").trim();
 
   useEffect(() => {
     if (!hasLightbox || activeIndex === null) return;
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setActiveIndex(null);
-      if (event.key === "ArrowRight") setActiveIndex((prev) => (prev === null ? 0 : (prev + 1) % photos.length));
+      if (event.key === "ArrowRight")
+        setActiveIndex((prev) => (prev === null ? 0 : (prev + 1) % displayPhotos.length));
       if (event.key === "ArrowLeft")
-        setActiveIndex((prev) => (prev === null ? 0 : (prev - 1 + photos.length) % photos.length));
+        setActiveIndex((prev) => (prev === null ? 0 : (prev - 1 + displayPhotos.length) % displayPhotos.length));
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [hasLightbox, activeIndex, photos.length]);
+  }, [hasLightbox, activeIndex, displayPhotos.length]);
 
-  const showPrev = () => setActiveIndex((prev) => (prev === null ? 0 : (prev - 1 + photos.length) % photos.length));
-  const showNext = () => setActiveIndex((prev) => (prev === null ? 0 : (prev + 1) % photos.length));
+  const showPrev = () =>
+    setActiveIndex((prev) => (prev === null ? 0 : (prev - 1 + displayPhotos.length) % displayPhotos.length));
+  const showNext = () =>
+    setActiveIndex((prev) => (prev === null ? 0 : (prev + 1) % displayPhotos.length));
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
         {frames.map((frame, i) => (
           <div
             key={frame.key}
@@ -52,16 +71,19 @@ export function Gallery({ photos }: { photos: Photo[] }) {
                   loading="lazy"
                   className="size-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute inset-0 bg-linear-to-t from-ink/85 via-ink/20 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                />
+                {/* Always visible inside each photo on phone; smooth hover reveal on desktop */}
                 {frame.caption && (
-                  <span className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-2 p-3 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-                    <span className="line-clamp-2 font-display text-sm italic leading-snug text-foreground sm:text-base">
-                      {frame.caption}
+                  <>
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-linear-to-t from-ink/90 via-ink/50 to-transparent opacity-100 transition-opacity duration-300 sm:opacity-0 sm:group-hover:opacity-100"
+                    />
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-0 p-4 opacity-100 transition-all duration-300 sm:translate-y-2 sm:p-3 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100">
+                      <span className="line-clamp-3 font-display text-lg italic leading-snug text-foreground sm:line-clamp-2 sm:text-base">
+                        {frame.caption}
+                      </span>
                     </span>
-                  </span>
+                  </>
                 )}
               </button>
             ) : (
@@ -96,11 +118,11 @@ export function Gallery({ photos }: { photos: Photo[] }) {
               <ArrowLeft className="size-4" /> Back
             </button>
             <p className="eyebrow">
-              {activeIndex + 1} / {photos.length}
+              {activeIndex + 1} / {displayPhotos.length}
             </p>
           </div>
 
-          {photos.length > 1 && (
+          {displayPhotos.length > 1 && (
             <>
               <button
                 type="button"
