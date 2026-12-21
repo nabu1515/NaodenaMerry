@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import {
   DEFAULT_GATE_PROMPT,
+  DEFAULT_REASONS,
   DEFAULT_SECRET_NOTE,
   HER_NAME,
   type AccessGateAdmin,
@@ -20,6 +21,7 @@ const PHOTOS_BUCKET = "photos";
 const MUSIC_BUCKET = "music";
 const MUSIC_SETTING_KEY = "background_music";
 const SECRET_NOTE_KEY = "secret_note";
+const REASONS_SETTING_KEY = "reasons";
 const ACCESS_GATE_KEY = "access_gate";
 const LEGACY_LOVABLE_REF = "hvznkoezpmzbybqmytgi";
 
@@ -489,5 +491,32 @@ export async function saveSecretNote(note: SecretNote): Promise<boolean> {
     { onConflict: "key" },
   );
   if (error) console.error("Could not save secret note", error);
+  return !error;
+}
+
+export async function loadReasons(): Promise<string[]> {
+  const { data, error } = await settingsTable().select("key, value").eq("key", REASONS_SETTING_KEY).maybeSingle();
+  if (error || !data || !data.value || typeof data.value !== "object") return [...DEFAULT_REASONS];
+  const val = data.value as Record<string, unknown>;
+  const raw = val["items"];
+  if (!Array.isArray(raw)) return [...DEFAULT_REASONS];
+  const items = raw
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter((item) => item.length > 0)
+    .slice(0, 12);
+  return items.length > 0 ? items : [...DEFAULT_REASONS];
+}
+
+export async function saveReasons(items: string[]): Promise<boolean> {
+  const clean = items.map((item) => item.trim()).filter((item) => item.length > 0).slice(0, 12);
+  const { error } = await settingsTable().upsert(
+    {
+      key: REASONS_SETTING_KEY,
+      value: { items: clean },
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  if (error) console.error("Could not save reasons", error);
   return !error;
 }
