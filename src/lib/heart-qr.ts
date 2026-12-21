@@ -21,6 +21,8 @@ export type HeartQr = {
   outline: Array<{ x: number; y: number }>;
   /** The square that holds the real code plus its quiet margin, in grid units. */
   codeBox: { col: number; row: number; size: number };
+  /** Exact grid position and module count of the inner QR matrix (for clean finder eyes). */
+  qrStart: { col: number; row: number; count: number };
 };
 
 // Stable pseudo-random so the decoration never changes between renders.
@@ -72,7 +74,7 @@ export function buildHeartQr(text: string): HeartQr {
         insideHeart(toX(col + 1), toY(row)) &&
         insideHeart(toX(col), toY(row + 1)) &&
         insideHeart(toX(col + 1), toY(row + 1));
-      if (fits && speckle(col, row) < 46) cells.push({ col, row, kind: "deco" });
+      if (fits && speckle(col, row) < 52) cells.push({ col, row, kind: "deco" });
     }
   }
 
@@ -96,5 +98,12 @@ export function buildHeartQr(text: string): HeartQr {
     });
   }
 
-  return { cols, rows, cells, outline, codeBox: { col: left, row: top, size: n } };
+  return {
+    cols,
+    rows,
+    cells,
+    outline,
+    codeBox: { col: left, row: top, size: n },
+    qrStart: { col: left + QUIET, row: top + QUIET, count },
+  };
 }
