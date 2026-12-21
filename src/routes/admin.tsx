@@ -623,7 +623,7 @@ function Dashboard({
             >
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="gate-passcode">Her special name (passcode)</Label>
+                  <Label htmlFor="gate-passcode">Our Anniversary Day passcode (DD/MM/YY in GC)</Label>
                   <div className="relative">
                     <Input
                       id="gate-passcode"
@@ -643,7 +643,7 @@ function Dashboard({
                       {showPasscode ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
                   </div>
-                  <p className="text-xs text-muted-foreground">Case-insensitive — extra spaces are ignored.</p>
+                  <p className="text-xs text-muted-foreground">Format: DD/MM/YY in GC (e.g. 06/01/27). Extra spaces are ignored.</p>
                 </div>
 
                 <div className="flex items-end">
