@@ -1,30 +1,22 @@
+import type { Session } from "@supabase/supabase-js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { format, parseISO } from "date-fns";
-import { ImagePlus, Lock, Trash2 } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { Eye, EyeOff, ImagePlus, Lock, LogOut, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { HeartQrCard } from "@/components/anniversary/HeartQrCard";
 import { Button } from "@/components/ui/button";
-import { AccountControls, SignInButtons } from "@/integrations/auth/auth-controls";
-import { lovable } from "@/integrations/lovable-client";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { getAdminAuthClient, hasAdminAuthConfig } from "@/lib/admin-auth";
 import { HER_NAME, MAX_GALLERY_PHOTOS, canAddGalleryPhoto, type Photo } from "@/lib/anniversary";
 import { deletePhoto, getAdminData, uploadPhoto } from "@/lib/anniversary.functions";
 import { resizeImage } from "@/lib/resize-image";
 
-type AdminSearch = { error?: string; error_description?: string };
-
 export const Route = createFileRoute("/admin")({
-  validateSearch: (search: Record<string, unknown>): AdminSearch => {
-    const error = search["error"];
-    const description = search["error_description"];
-    return {
-      ...(typeof error === "string" ? { error } : {}),
-      ...(typeof description === "string" ? { error_description: description } : {}),
-    };
-  },
   head: () => ({
     meta: [
       { title: "Owner page — Our Anniversary" },
@@ -58,45 +50,200 @@ function Panel({ title, hint, children }: { title: string; hint?: string; childr
 }
 
 function AdminPage() {
-  const search = Route.useSearch();
-  const { data: session, isPending } = lovable.auth.useSession();
+  const queryClient = useQueryClient();
+  const [session, setSession] = useState<Session | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [configMissing, setConfigMissing] = useState(false);
 
-  if (!session) {
+  useEffect(() => {
+    if (!hasAdminAuthConfig()) {
+      setConfigMissing(true);
+      setCheckingSession(false);
+      return;
+    }
+
+    const authClient = getAdminAuthClient();
+    let active = true;
+
+    authClient.auth
+      .getSession()
+      .then(({ data }) => {
+        if (active) setSession(data.session ?? null);
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+
+    const { data: listener } = authClient.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession ?? null);
+      if (!nextSession) {
+        queryClient.removeQueries({ queryKey: ["admin"] });
+      }
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [queryClient]);
+
+  const handleSignOut = async () => {
+    try {
+      await getAdminAuthClient().auth.signOut();
+    } finally {
+      setSession(null);
+      queryClient.removeQueries({ queryKey: ["admin"] });
+    }
+  };
+
+  if (checkingSession) {
     return (
       <Shell>
         <div className="mx-auto mt-16 max-w-md rounded-3xl border border-border bg-card/70 p-8 text-center shadow-luxe">
           <Lock className="mx-auto size-8 text-primary" />
           <h1 className="mt-4 font-display text-4xl text-foreground">Owner only</h1>
-          <p className="mt-2 text-muted-foreground">
-            {isPending ? "Checking who you are…" : "Sign in to see the QR code and her choices."}
-          </p>
-          {search.error && (
-            <p role="alert" className="mt-4 rounded-xl border border-destructive/50 p-3 text-sm text-foreground">
-              Sign-in did not complete. {search.error_description ?? "Please try again."}
-            </p>
-          )}
-          {!isPending && (
-            <SignInButtons
-              locale="en"
-              callbackURL="/admin"
-              errorCallbackURL="/admin"
-              showSignUp={false}
-              className="mt-6 flex flex-wrap items-center justify-center gap-2"
-            />
-          )}
+          <p className="mt-2 text-muted-foreground">Checking your session…</p>
         </div>
+      </Shell>
+    );
+  }
+
+  if (configMissing) {
+    return (
+      <Shell>
+        <div className="mx-auto mt-16 max-w-md rounded-3xl border border-border bg-card/70 p-8 text-center shadow-luxe">
+          <Lock className="mx-auto size-8 text-primary" />
+          <h1 className="mt-4 font-display text-4xl text-foreground">Setup needed</h1>
+          <p role="alert" className="mt-2 text-sm text-muted-foreground">
+            Supabase environment variables (<code>VITE_SUPABASE_URL</code> and{" "}
+            <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>) are not configured yet.
+          </p>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (!session) {
+    return (
+      <Shell>
+        <SignInCard />
       </Shell>
     );
   }
 
   return (
     <Shell>
-      <Dashboard />
+      <Dashboard
+        userId={session.user.id}
+        userEmail={session.user.email ?? ""}
+        onSignOut={handleSignOut}
+      />
     </Shell>
   );
 }
 
-function Dashboard() {
+function SignInCard() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const { error: signInError } = await getAdminAuthClient().auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) {
+        setError(signInError.message || "Invalid email or password.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign-in failed. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto mt-16 max-w-md rounded-3xl border border-border bg-card/70 p-8 shadow-luxe backdrop-blur-sm">
+      <div className="text-center">
+        <Lock className="mx-auto size-8 text-primary" />
+        <h1 className="mt-4 font-display text-4xl text-foreground">Owner only</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Sign in with your admin email and password to see the QR code and her choices.
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="admin-email">Email</Label>
+          <Input
+            id="admin-email"
+            type="email"
+            autoComplete="email"
+            required
+            placeholder="you@example.com"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={submitting}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="admin-password">Password</Label>
+          <div className="relative">
+            <Input
+              id="admin-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              placeholder="••••••••"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={submitting}
+              className="pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-foreground"
+          >
+            {error}
+          </p>
+        )}
+
+        <Button type="submit" className="w-full rounded-full" disabled={submitting}>
+          {submitting ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+function Dashboard({
+  userId,
+  userEmail,
+  onSignOut,
+}: {
+  userId: string;
+  userEmail: string;
+  onSignOut: () => void;
+}) {
   const queryClient = useQueryClient();
   const load = useServerFn(getAdminData);
   const upload = useServerFn(uploadPhoto);
@@ -104,11 +251,15 @@ function Dashboard() {
   const heroInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
 
-  const admin = useQuery({ queryKey: ["admin"], queryFn: () => load() });
+  const admin = useQuery({
+    queryKey: ["admin", userId],
+    queryFn: () => load(),
+    retry: 1,
+  });
 
   const refresh = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["admin"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", userId] }),
       queryClient.invalidateQueries({ queryKey: ["photos"] }),
     ]);
   };
@@ -146,6 +297,15 @@ function Dashboard() {
     </div>
   );
 
+  const signOutBar = (
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-sm text-muted-foreground">
+      <span className="truncate">Signed in as {userEmail}</span>
+      <Button variant="outline" size="sm" className="rounded-full" onClick={onSignOut}>
+        <LogOut /> Sign out
+      </Button>
+    </div>
+  );
+
   if (admin.isPending) {
     return (
       <>
@@ -158,10 +318,13 @@ function Dashboard() {
     return (
       <>
         {header}
-        <p role="alert" className="text-foreground">
-          This page could not load. Please refresh.
-        </p>
-        <AccountControls locale="en" className="mt-6 flex flex-wrap items-center gap-2" />
+        <div role="alert" className="rounded-2xl border border-destructive/50 bg-card/70 p-5 text-foreground">
+          <p className="font-medium">This page could not load.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {admin.error instanceof Error ? admin.error.message : "Please refresh and try again."}
+          </p>
+        </div>
+        <div className="mt-4">{signOutBar}</div>
       </>
     );
   }
@@ -170,8 +333,14 @@ function Dashboard() {
       <div className="mx-auto mt-16 max-w-md rounded-3xl border border-border bg-card/70 p-8 text-center shadow-luxe">
         <Lock className="mx-auto size-8 text-primary" />
         <h1 className="mt-4 font-display text-4xl text-foreground">This page is private</h1>
-        <p className="mt-2 text-muted-foreground">Only the owner of this surprise can open it.</p>
-        <AccountControls locale="en" className="mt-6 flex flex-wrap items-center justify-center gap-2" />
+        <p className="mt-2 text-muted-foreground">
+          Only the owner account can open this page. ({userEmail} is not authorized.)
+        </p>
+        <div className="mt-6 flex justify-center">
+          <Button variant="outline" className="rounded-full" onClick={onSignOut}>
+            <LogOut /> Sign out
+          </Button>
+        </div>
       </div>
     );
   }
@@ -289,7 +458,7 @@ function Dashboard() {
         </Button>
       </Panel>
 
-      <AccountControls locale="en" className="flex flex-wrap items-center gap-2 pt-2" />
+      {signOutBar}
     </div>
   );
 }
