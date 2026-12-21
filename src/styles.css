@@ -58,6 +58,8 @@
   --animate-float-up: float-up 14s linear infinite;
   --animate-rise: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-glow: glow 3.5s ease-in-out infinite;
+  --animate-eq-bar: eq-bar 0.9s ease-in-out infinite;
+  --animate-seal-burst: seal-burst 1.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 
   @keyframes float-up {
     0% { transform: translateY(0) rotate(0deg) scale(0.8); opacity: 0; }
@@ -71,6 +73,15 @@
   @keyframes glow {
     0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent); }
     50% { box-shadow: 0 0 34px 2px color-mix(in oklab, var(--primary) 38%, transparent); }
+  }
+  @keyframes eq-bar {
+    0%, 100% { transform: scaleY(0.32); }
+    50% { transform: scaleY(1); }
+  }
+  @keyframes seal-burst {
+    0% { transform: translate(0, 0) scale(0.4); opacity: 0; }
+    20% { opacity: 1; }
+    100% { transform: translate(var(--tx, 0px), var(--ty, -70px)) scale(1.1); opacity: 0; }
   }
 }
 
