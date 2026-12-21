@@ -354,6 +354,12 @@ export async function loadDatePlans(): Promise<SavedPlan[]> {
   }));
 }
 
+export async function removeDatePlan(id: string): Promise<boolean> {
+  const { error } = await supabaseAdmin.from("date_plans").delete().eq("id", id);
+  if (error) console.error("Could not delete date plan", error);
+  return !error;
+}
+
 export async function loadPhotos(): Promise<PhotoSet> {
   const empty: PhotoSet = { hero: null, gallery: [] };
   const photosTable = supabaseAdmin as unknown as {
