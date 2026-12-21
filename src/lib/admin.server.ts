@@ -330,7 +330,7 @@ export async function verifyUnlockRequest(params: {
     }
   }
 
-  return { ok: false, status: "wrong_name", error: "That's not quite the special name, my love. Try again." };
+  return { ok: false, status: "wrong_name", error: "That's not our Anniversary Day, my love. Try DD/MM/YY in GC." };
 }
 
 export async function loadDatePlans(): Promise<SavedPlan[]> {
