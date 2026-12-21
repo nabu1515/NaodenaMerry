@@ -3,18 +3,21 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 import {
+  DEFAULT_PLANNER_OPTIONS,
   DEFAULT_REASONS,
   DEFAULT_SECRET_NOTE,
   MAX_MUSIC_SIZE_BYTES,
   accessGateUpdateSchema,
   canAddGalleryPhoto,
   planSchema,
+  plannerOptionsSchema,
   reasonsSchema,
   secretNoteSchema,
   type AccessGateAdmin,
   type GateStatus,
   type MusicTrack,
   type PhotoSet,
+  type PlannerOptions,
   type SavedPlan,
   type SecretNote,
   type SiteExtras,
@@ -30,6 +33,7 @@ import {
   loadDatePlans,
   loadMusic,
   loadPhotos,
+  loadPlannerOptions,
   loadReasons,
   loadSecretNote,
   photoRowById,
@@ -38,11 +42,13 @@ import {
   removePhotoRows,
   rotateInviteToken,
   saveAccessGate,
+  savePlannerOptions,
   saveReasons,
   saveSecretNote,
   sealSiteAfterResponse,
   storeMusic,
   storePhoto,
+  updatePhotoCaption,
   verifyUnlockRequest,
 } from "./admin.server";
 
@@ -95,18 +101,19 @@ export const unlockSurprise = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }): Promise<UnlockResult> => {
-    const check = await verifyUnlockRequest(data);
+    const check = await verifyUnlockRequest({ ...data, countFreshOpen: true });
     if (!check.ok) return check;
-    const [photos, music, secretNote, reasons] = await Promise.all([
+    const [photos, music, secretNote, reasons, plannerOptions] = await Promise.all([
       loadPhotos(),
       loadMusic(),
       loadSecretNote(),
       loadReasons(),
+      loadPlannerOptions(),
     ]);
     return {
       ok: true,
       unlockProof: check.unlockProof,
-      content: { photos, music, secretNote, reasons },
+      content: { photos, music, secretNote, reasons, plannerOptions },
     };
   });
 
@@ -154,10 +161,11 @@ export type AdminData = {
   music: MusicTrack | null;
   secretNote: SecretNote;
   reasons: string[];
+  plannerOptions: PlannerOptions;
   accessGate: AccessGateAdmin | null;
 };
 
-/** Owner only: her choices, photos, background music, secret note, reasons, and access gate settings. */
+/** Owner only: her choices, photos, background music, secret note, reasons, planner options, and access gate. */
 export const getAdminData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseUser])
   .handler(async ({ context }): Promise<AdminData> => {
@@ -168,18 +176,20 @@ export const getAdminData = createServerFn({ method: "GET" })
       music: null,
       secretNote: DEFAULT_SECRET_NOTE,
       reasons: [...DEFAULT_REASONS],
+      plannerOptions: DEFAULT_PLANNER_OPTIONS,
       accessGate: null,
     };
     if (!(await isAdminUser(context.userId, context.userEmail))) return none;
-    const [plans, photos, music, secretNote, reasons, accessGate] = await Promise.all([
+    const [plans, photos, music, secretNote, reasons, plannerOptions, accessGate] = await Promise.all([
       loadDatePlans(),
       loadPhotos(),
       loadMusic(),
       loadSecretNote(),
       loadReasons(),
+      loadPlannerOptions(),
       loadAccessGate(),
     ]);
-    return { isAdmin: true, plans, photos, music, secretNote, reasons, accessGate };
+    return { isAdmin: true, plans, photos, music, secretNote, reasons, plannerOptions, accessGate };
   });
 
 type UploadResult = { ok: true } | { ok: false; error: string };
@@ -293,5 +303,30 @@ export const updateReasons = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
     if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
     const ok = await saveReasons(data);
+    return { ok };
+  });
+
+export const savePhotoCaption = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .inputValidator((d) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        caption: z.string().trim().max(180),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
+    const ok = await updatePhotoCaption(data.id, data.caption);
+    return { ok };
+  });
+
+export const updatePlannerOptions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .inputValidator((d) => plannerOptionsSchema.parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
+    const ok = await savePlannerOptions(data);
     return { ok };
   });
