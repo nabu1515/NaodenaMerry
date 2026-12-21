@@ -4,15 +4,20 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import {
   DEFAULT_GATE_PROMPT,
+  DEFAULT_MAX_OPENS,
+  DEFAULT_PLANNER_OPTIONS,
   DEFAULT_REASONS,
   DEFAULT_SECRET_NOTE,
   HER_NAME,
   type AccessGateAdmin,
   type AccessGateUpdate,
+  type ClosedReason,
   type GateStatus,
   type MusicTrack,
   type Photo,
   type PhotoSet,
+  type PlannerOption,
+  type PlannerOptions,
   type SavedPlan,
   type SecretNote,
 } from "@/lib/anniversary";
@@ -22,6 +27,7 @@ const MUSIC_BUCKET = "music";
 const MUSIC_SETTING_KEY = "background_music";
 const SECRET_NOTE_KEY = "secret_note";
 const REASONS_SETTING_KEY = "reasons";
+const PLANNER_OPTIONS_KEY = "planner_options";
 const ACCESS_GATE_KEY = "access_gate";
 const LEGACY_LOVABLE_REF = "hvznkoezpmzbybqmytgi";
 
@@ -137,8 +143,12 @@ export async function loadAccessGate(): Promise<AccessGateAdmin> {
 
   if (val && typeof val["inviteToken"] === "string" && val["inviteToken"].trim() !== "") {
     const rawReason = val["closedReason"];
-    const closedReason: "responded" | "manual" | null =
-      rawReason === "responded" || rawReason === "manual" ? rawReason : null;
+    const closedReason: ClosedReason | null =
+      rawReason === "responded" || rawReason === "manual" || rawReason === "limit_reached" ? rawReason : null;
+    const rawMax = Number(val["maxOpens"]);
+    const rawCount = Number(val["openCount"]);
+    const maxOpens = Number.isFinite(rawMax) && rawMax >= 1 ? Math.min(20, Math.floor(rawMax)) : DEFAULT_MAX_OPENS;
+    const openCount = Number.isFinite(rawCount) && rawCount >= 0 ? Math.floor(rawCount) : 0;
     return {
       isOpen: val["isOpen"] !== false,
       requireQr: val["requireQr"] !== false,
@@ -148,6 +158,8 @@ export async function loadAccessGate(): Promise<AccessGateAdmin> {
         typeof val["promptText"] === "string" && val["promptText"].trim()
           ? val["promptText"].trim()
           : DEFAULT_GATE_PROMPT,
+      maxOpens,
+      openCount,
       closedReason,
       closedAt: typeof val["closedAt"] === "string" ? val["closedAt"] : null,
     };
@@ -159,6 +171,8 @@ export async function loadAccessGate(): Promise<AccessGateAdmin> {
     inviteToken: randomToken(12),
     passcode: HER_NAME,
     promptText: DEFAULT_GATE_PROMPT,
+    maxOpens: DEFAULT_MAX_OPENS,
+    openCount: 0,
     closedReason: null,
     closedAt: null,
   };
@@ -175,12 +189,16 @@ export async function loadAccessGate(): Promise<AccessGateAdmin> {
 
 export async function saveAccessGate(update: AccessGateUpdate): Promise<AccessGateAdmin> {
   const current = await loadAccessGate();
+  const reopening = !current.isOpen && update.isOpen;
+  const shouldResetCount = Boolean(update.resetOpenCount) || reopening;
   const next: AccessGateAdmin = {
     ...current,
     isOpen: update.isOpen,
     requireQr: update.requireQr,
     passcode: update.passcode.trim(),
     promptText: update.promptText.trim(),
+    maxOpens: Math.min(20, Math.max(1, Math.floor(update.maxOpens))),
+    openCount: shouldResetCount ? 0 : current.openCount,
     closedReason: update.isOpen ? null : current.closedReason ?? "manual",
     closedAt: update.isOpen ? null : current.closedAt ?? new Date().toISOString(),
   };
@@ -201,6 +219,8 @@ export async function rotateInviteToken(): Promise<AccessGateAdmin> {
   const next: AccessGateAdmin = {
     ...current,
     inviteToken: randomToken(12),
+    openCount: 0,
+    closedReason: current.closedReason === "limit_reached" ? null : current.closedReason,
   };
   const { error } = await settingsTable().upsert(
     {
@@ -240,6 +260,9 @@ export async function checkGateStatus(key: string): Promise<GateStatus> {
   if (!gate.isOpen) {
     return { status: "closed", reason: gate.closedReason ?? "manual" };
   }
+  if (gate.openCount >= gate.maxOpens) {
+    return { status: "closed", reason: "limit_reached" };
+  }
   return { status: "locked", promptText: gate.promptText };
 }
 
@@ -247,6 +270,7 @@ export async function verifyUnlockRequest(params: {
   key: string;
   specialName?: string;
   unlockProof?: string;
+  countFreshOpen?: boolean;
 }): Promise<
   | { ok: true; unlockProof: string }
   | { ok: false; status: "qr_required" | "closed" | "wrong_name"; error: string }
@@ -262,20 +286,46 @@ export async function verifyUnlockRequest(params: {
       error:
         gate.closedReason === "responded"
           ? "This surprise has already been opened and sealed."
-          : "This private surprise is closed right now.",
+          : gate.closedReason === "limit_reached"
+            ? "This private key has already been used all allowed times."
+            : "This private surprise is closed right now.",
     };
   }
 
   const expectedProof = await makeUnlockProof(gate);
 
+  // Silent tab refresh using an existing proof never consumes an extra open.
   if (params.unlockProof && safeEqual(params.unlockProof.trim(), expectedProof)) {
     return { ok: true, unlockProof: expectedProof };
+  }
+
+  if (gate.openCount >= gate.maxOpens) {
+    return {
+      ok: false,
+      status: "closed",
+      error: `This private key has already been opened ${gate.maxOpens} times.`,
+    };
   }
 
   if (typeof params.specialName === "string") {
     const submittedHash = await sha256Hex(normalizePasscode(params.specialName));
     const expectedHash = await sha256Hex(normalizePasscode(gate.passcode));
     if (safeEqual(submittedHash, expectedHash)) {
+      if (params.countFreshOpen) {
+        const nextCount = gate.openCount + 1;
+        const next: AccessGateAdmin = {
+          ...gate,
+          openCount: nextCount,
+        };
+        await settingsTable().upsert(
+          {
+            key: ACCESS_GATE_KEY,
+            value: next as unknown as Record<string, unknown>,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "key" },
+        );
+      }
       return { ok: true, unlockProof: expectedProof };
     }
   }
@@ -306,15 +356,25 @@ export async function loadDatePlans(): Promise<SavedPlan[]> {
 
 export async function loadPhotos(): Promise<PhotoSet> {
   const empty: PhotoSet = { hero: null, gallery: [] };
-  const { data: rows, error } = await supabaseAdmin
+  const photosTable = supabaseAdmin as unknown as {
+    from: (t: string) => {
+      select: (cols: string) => {
+        order: (col: string, opts: { ascending: boolean }) => Promise<{
+          data: Array<{ id: string; slot: string; storage_path: string; caption?: string | null }> | null;
+          error: unknown;
+        }>;
+      };
+    };
+  };
+  const { data: rows, error } = await photosTable
     .from("photos")
-    .select("id, slot, storage_path")
+    .select("id, slot, storage_path, caption")
     .order("created_at", { ascending: true });
   if (error) {
     console.error("Could not list photos", error);
     return empty;
   }
-  if (rows.length === 0) return empty;
+  if (!rows || rows.length === 0) return empty;
 
   const { data: signed, error: signError } = await supabaseAdmin.storage.from(PHOTOS_BUCKET).createSignedUrls(
     rows.map((row) => row.storage_path),
@@ -335,8 +395,8 @@ export async function loadPhotos(): Promise<PhotoSet> {
   for (const row of rows) {
     const url = urlByPath.get(row.storage_path);
     if (!url) continue;
-    if (row.slot === "hero") hero = { id: row.id, url };
-    else gallery.push({ id: row.id, url });
+    if (row.slot === "hero") hero = { id: row.id, url, caption: String(row.caption ?? "") };
+    else gallery.push({ id: row.id, url, caption: String(row.caption ?? "") });
   }
   return { hero, gallery };
 }
@@ -518,5 +578,60 @@ export async function saveReasons(items: string[]): Promise<boolean> {
     { onConflict: "key" },
   );
   if (error) console.error("Could not save reasons", error);
+  return !error;
+}
+
+export async function updatePhotoCaption(id: string, caption: string): Promise<boolean> {
+  const photosTable = supabaseAdmin as unknown as {
+    from: (t: string) => {
+      update: (vals: { caption: string }) => {
+        eq: (col: string, val: string) => Promise<{ error: unknown }>;
+      };
+    };
+  };
+  const { error } = await photosTable.from("photos").update({ caption: caption.trim().slice(0, 180) }).eq("id", id);
+  if (error) console.error("Could not update photo caption", error);
+  return !error;
+}
+
+function cleanOptions(raw: unknown, fallback: PlannerOption[]): PlannerOption[] {
+  if (!Array.isArray(raw)) return fallback;
+  const items = raw
+    .map((entry) => {
+      if (!entry || typeof entry !== "object") return null;
+      const obj = entry as Record<string, unknown>;
+      const label = typeof obj["label"] === "string" ? obj["label"].trim().slice(0, 80) : "";
+      const hint = typeof obj["hint"] === "string" ? obj["hint"].trim().slice(0, 120) : "";
+      return label ? { label, hint } : null;
+    })
+    .filter((entry): entry is PlannerOption => entry !== null)
+    .slice(0, 10);
+  return items.length > 0 ? items : fallback;
+}
+
+export async function loadPlannerOptions(): Promise<PlannerOptions> {
+  const { data, error } = await settingsTable().select("key, value").eq("key", PLANNER_OPTIONS_KEY).maybeSingle();
+  if (error || !data || !data.value || typeof data.value !== "object") return DEFAULT_PLANNER_OPTIONS;
+  const val = data.value as Record<string, unknown>;
+  return {
+    places: cleanOptions(val["places"], DEFAULT_PLANNER_OPTIONS.places),
+    foods: cleanOptions(val["foods"], DEFAULT_PLANNER_OPTIONS.foods),
+  };
+}
+
+export async function savePlannerOptions(options: PlannerOptions): Promise<boolean> {
+  const clean: PlannerOptions = {
+    places: cleanOptions(options.places, DEFAULT_PLANNER_OPTIONS.places),
+    foods: cleanOptions(options.foods, DEFAULT_PLANNER_OPTIONS.foods),
+  };
+  const { error } = await settingsTable().upsert(
+    {
+      key: PLANNER_OPTIONS_KEY,
+      value: clean as unknown as Record<string, unknown>,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  if (error) console.error("Could not save planner options", error);
   return !error;
 }
