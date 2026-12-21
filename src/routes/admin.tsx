@@ -38,6 +38,7 @@ import {
 import {
   deleteMusic,
   deletePhoto,
+  deletePlan,
   getAdminData,
   regenerateQrLink,
   savePhotoCaption,
@@ -282,6 +283,7 @@ function Dashboard({
   const load = useServerFn(getAdminData);
   const upload = useServerFn(uploadPhoto);
   const remove = useServerFn(deletePhoto);
+  const removePlan = useServerFn(deletePlan);
   const saveTrack = useServerFn(uploadMusic);
   const removeTrack = useServerFn(deleteMusic);
   const saveNote = useServerFn(updateSecretNote);
@@ -363,6 +365,16 @@ function Dashboard({
   const deleteMutation = useMutation({
     mutationFn: (id: string) => remove({ data: { id } }),
     onError: () => toast.error("The photo could not be removed."),
+    onSettled: refresh,
+  });
+
+  const deletePlanMutation = useMutation({
+    mutationFn: (id: string) => removePlan({ data: { id } }),
+    onSuccess: (res) => {
+      if (res.ok) toast.success("Choice deleted.");
+      else toast.error("Could not delete choice.");
+    },
+    onError: () => toast.error("Could not delete choice."),
     onSettled: refresh,
   });
 
@@ -1037,9 +1049,21 @@ function Dashboard({
                   ))}
                 </dl>
                 {plan.note !== "" && <p className="mt-3 italic text-foreground/90">“{plan.note}”</p>}
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Sent {format(parseISO(plan.createdAt), "d MMM yyyy, h:mm a")}
-                </p>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    Sent {format(parseISO(plan.createdAt), "d MMM yyyy, h:mm a")}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    className="rounded-full"
+                    disabled={deletePlanMutation.isPending}
+                    onClick={() => deletePlanMutation.mutate(plan.id)}
+                  >
+                    <Trash2 className="size-3.5" /> Delete
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
