@@ -45,6 +45,31 @@ export const DEFAULT_SECRET_NOTE: SecretNote = {
   signature: "All my love, always",
 };
 
+export const DEFAULT_GATE_PROMPT = "Before you enter, whisper the special name I call you…";
+
+export const accessGateUpdateSchema = z.object({
+  isOpen: z.boolean(),
+  requireQr: z.boolean(),
+  passcode: z.string().trim().min(1, "Enter a special name").max(80),
+  promptText: z.string().trim().min(1, "Enter a prompt message").max(200),
+});
+export type AccessGateUpdate = z.infer<typeof accessGateUpdateSchema>;
+
+export type AccessGateAdmin = {
+  isOpen: boolean;
+  requireQr: boolean;
+  inviteToken: string;
+  passcode: string;
+  promptText: string;
+  closedReason: "responded" | "manual" | null;
+  closedAt: string | null;
+};
+
+export type GateStatus =
+  | { status: "qr_required" }
+  | { status: "closed"; reason: "responded" | "manual" }
+  | { status: "locked"; promptText: string };
+
 /** The gallery holds at most 10 photos; the opening picture is counted separately. */
 export function canAddGalleryPhoto(currentCount: number): boolean {
   return currentCount < MAX_GALLERY_PHOTOS;
@@ -54,6 +79,7 @@ export type Photo = { id: string; url: string };
 export type PhotoSet = { hero: Photo | null; gallery: Photo[] };
 export type MusicTrack = { url: string; title: string; fileName: string; storagePath: string };
 export type SiteExtras = { music: MusicTrack | null; secretNote: SecretNote };
+export type UnlockedContent = { photos: PhotoSet; music: MusicTrack | null; secretNote: SecretNote };
 export type SavedPlan = {
   id: string;
   planDate: string;
