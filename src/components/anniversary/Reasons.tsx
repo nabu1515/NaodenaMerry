@@ -1,25 +1,19 @@
 import { Heart } from "lucide-react";
 import { useState } from "react";
 
-const REASONS = [
-  "The way you laugh before you finish the joke.",
-  "How every ordinary day feels softer with you in it.",
-  "You believe in me, even on the days I don't.",
-  "Your hand finding mine without looking.",
-  "The way you make any place feel like home.",
-  "Because with you, I am the best version of me.",
-];
+import { DEFAULT_REASONS } from "@/lib/anniversary";
 
-export function Reasons() {
+export function Reasons({ reasons }: { reasons?: string[] }) {
   const [open, setOpen] = useState<number[]>([]);
+  const list = reasons && reasons.length > 0 ? reasons : [...DEFAULT_REASONS];
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-      {REASONS.map((reason, i) => {
+      {list.map((reason, i) => {
         const revealed = open.includes(i);
         return (
           <button
-            key={reason}
+            key={`${i}-${reason.slice(0, 12)}`}
             type="button"
             aria-label={revealed ? reason : `Reveal reason ${i + 1}`}
             onClick={() => setOpen((prev) => (prev.includes(i) ? prev : [...prev, i]))}
