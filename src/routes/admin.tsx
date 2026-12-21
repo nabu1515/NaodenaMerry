@@ -3,7 +3,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { format, parseISO } from "date-fns";
-import { Eye, EyeOff, ImagePlus, Lock, LogOut, Music, Save, Trash2, Upload } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  ImagePlus,
+  Lock,
+  LockOpen,
+  LogOut,
+  Music,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -23,6 +36,8 @@ import {
   deleteMusic,
   deletePhoto,
   getAdminData,
+  regenerateQrLink,
+  updateAccessGate,
   updateSecretNote,
   uploadMusic,
   uploadPhoto,
@@ -38,7 +53,7 @@ export const Route = createFileRoute("/admin")({
       { property: "og:description", content: "Private page for the owner of this anniversary surprise." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex, nofollow" },
+      { name: "robots", content: "noindex, nofollow, noarchive" },
     ],
   }),
   component: AdminPage,
@@ -264,6 +279,8 @@ function Dashboard({
   const saveTrack = useServerFn(uploadMusic);
   const removeTrack = useServerFn(deleteMusic);
   const saveNote = useServerFn(updateSecretNote);
+  const saveGate = useServerFn(updateAccessGate);
+  const rotateQr = useServerFn(regenerateQrLink);
 
   const heroInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
@@ -273,7 +290,12 @@ function Dashboard({
   const [noteTitle, setNoteTitle] = useState("");
   const [noteMessage, setNoteMessage] = useState("");
   const [noteSignature, setNoteSignature] = useState("");
-  const [noteSynced, setNoteSynced] = useState(false);
+  const [gateOpen, setGateOpen] = useState(true);
+  const [gateRequireQr, setGateRequireQr] = useState(true);
+  const [gatePasscode, setGatePasscode] = useState("");
+  const [gatePrompt, setGatePrompt] = useState("");
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [synced, setSynced] = useState(false);
 
   const admin = useQuery({
     queryKey: ["admin", userId],
@@ -282,21 +304,23 @@ function Dashboard({
   });
 
   useEffect(() => {
-    if (admin.data?.isAdmin && !noteSynced) {
+    if (admin.data?.isAdmin && !synced) {
       setNoteTitle(admin.data.secretNote.title);
       setNoteMessage(admin.data.secretNote.message);
       setNoteSignature(admin.data.secretNote.signature);
       setSongTitle(admin.data.music?.title ?? "");
-      setNoteSynced(true);
+      if (admin.data.accessGate) {
+        setGateOpen(admin.data.accessGate.isOpen);
+        setGateRequireQr(admin.data.accessGate.requireQr);
+        setGatePasscode(admin.data.accessGate.passcode);
+        setGatePrompt(admin.data.accessGate.promptText);
+      }
+      setSynced(true);
     }
-  }, [admin.data, noteSynced]);
+  }, [admin.data, synced]);
 
   const refresh = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["admin", userId] }),
-      queryClient.invalidateQueries({ queryKey: ["photos"] }),
-      queryClient.invalidateQueries({ queryKey: ["site-extras"] }),
-    ]);
+    await queryClient.invalidateQueries({ queryKey: ["admin", userId] });
   };
 
   const uploadMutation = useMutation({
@@ -363,6 +387,41 @@ function Dashboard({
     onSettled: refresh,
   });
 
+  const gateSaveMutation = useMutation({
+    mutationFn: (overrides?: { isOpen?: boolean }) =>
+      saveGate({
+        data: {
+          isOpen: overrides?.isOpen ?? gateOpen,
+          requireQr: gateRequireQr,
+          passcode: gatePasscode.trim(),
+          promptText: gatePrompt.trim(),
+        },
+      }),
+    onSuccess: (res) => {
+      if (res.ok && res.accessGate) {
+        setGateOpen(res.accessGate.isOpen);
+        setGateRequireQr(res.accessGate.requireQr);
+        setGatePasscode(res.accessGate.passcode);
+        setGatePrompt(res.accessGate.promptText);
+        toast.success(res.accessGate.isOpen ? "Saved — site is OPEN for her!" : "Saved — site is SEALED.");
+      } else {
+        toast.error("Could not update access settings.");
+      }
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update access settings."),
+    onSettled: refresh,
+  });
+
+  const rotateQrMutation = useMutation({
+    mutationFn: () => rotateQr(),
+    onSuccess: (res) => {
+      if (res.ok) toast.success("New private QR link generated! Print/share the new QR code.");
+      else toast.error("Could not regenerate QR link.");
+    },
+    onError: () => toast.error("Could not regenerate QR link."),
+    onSettled: refresh,
+  });
+
   const header = (
     <div className="mb-8 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
       <div className="min-w-0">
@@ -370,7 +429,7 @@ function Dashboard({
         <h1 className="truncate font-display text-4xl text-foreground sm:text-5xl">Your owner page</h1>
       </div>
       <Link to="/" className="shrink-0 text-sm text-primary underline-offset-4 hover:underline">
-        See her page
+        Preview lock screen
       </Link>
     </div>
   );
@@ -423,7 +482,7 @@ function Dashboard({
     );
   }
 
-  const { plans, photos, music } = admin.data;
+  const { plans, photos, music, accessGate } = admin.data;
   const galleryFull = !canAddGalleryPhoto(photos.gallery.length);
   const pickFiles = (slot: "hero" | "gallery", list: FileList | null) => {
     const room = slot === "hero" ? 1 : MAX_GALLERY_PHOTOS - photos.gallery.length;
@@ -435,8 +494,137 @@ function Dashboard({
     <div className="space-y-6">
       {header}
 
-      <Panel title="Heart QR code" hint={`Only you can see and copy this. ${HER_NAME} never sees it on her page.`}>
-        <HeartQrCard />
+      {accessGate && (
+        <Panel
+          title="Private access & lock"
+          hint="Only the heart QR code opens the special-name lock screen. After she submits her choices, the site seals automatically until you reopen it here."
+        >
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background/40 p-4">
+              <div className="flex items-center gap-3">
+                <span
+                  className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
+                    accessGate.isOpen ? "bg-emerald-500/20 text-emerald-300" : "bg-rose/20 text-rose"
+                  }`}
+                >
+                  {accessGate.isOpen ? <LockOpen className="size-5" /> : <Lock className="size-5" />}
+                </span>
+                <div>
+                  <p className="font-display text-xl text-foreground">
+                    {accessGate.isOpen
+                      ? "Site is OPEN for her QR code"
+                      : accessGate.closedReason === "responded"
+                        ? "SEALED after she responded"
+                        : "Site is CLOSED"}
+                  </p>
+                  {accessGate.closedAt && !accessGate.isOpen && (
+                    <p className="text-xs text-muted-foreground">
+                      Sealed {format(parseISO(accessGate.closedAt), "d MMM yyyy, h:mm a")}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <Button
+                variant={accessGate.isOpen ? "outline" : "default"}
+                className="rounded-full"
+                disabled={gateSaveMutation.isPending}
+                onClick={() => gateSaveMutation.mutate({ isOpen: !accessGate.isOpen })}
+              >
+                {accessGate.isOpen ? (
+                  <>
+                    <Lock /> Close &amp; seal now
+                  </>
+                ) : (
+                  <>
+                    <LockOpen /> Reopen site
+                  </>
+                )}
+              </Button>
+            </div>
+
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                gateSaveMutation.mutate(undefined);
+              }}
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="gate-passcode">Her special name (passcode)</Label>
+                  <div className="relative">
+                    <Input
+                      id="gate-passcode"
+                      type={showPasscode ? "text" : "password"}
+                      required
+                      maxLength={80}
+                      value={gatePasscode}
+                      onChange={(event) => setGatePasscode(event.target.value)}
+                      className="pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPasscode((prev) => !prev)}
+                      aria-label={showPasscode ? "Hide special name" : "Show special name"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPasscode ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Case-insensitive — extra spaces are ignored.</p>
+                </div>
+
+                <div className="flex items-end">
+                  <label className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-background/40 px-4 py-3 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={gateRequireQr}
+                      onChange={(event) => setGateRequireQr(event.target.checked)}
+                      className="size-4 accent-primary"
+                    />
+                    <span className="flex items-center gap-1.5 text-foreground">
+                      <ShieldCheck className="size-4 text-primary" /> Require private QR link
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="gate-prompt">Lock screen hint message</Label>
+                <Input
+                  id="gate-prompt"
+                  required
+                  maxLength={200}
+                  value={gatePrompt}
+                  onChange={(event) => setGatePrompt(event.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" className="rounded-full" disabled={gateSaveMutation.isPending}>
+                  <Save /> {gateSaveMutation.isPending ? "Saving…" : "Save access settings"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={rotateQrMutation.isPending}
+                  onClick={() => rotateQrMutation.mutate()}
+                >
+                  <RefreshCw /> {rotateQrMutation.isPending ? "Rotating…" : "Generate new QR link"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </Panel>
+      )}
+
+      <Panel
+        title="Heart QR code"
+        hint={`Only you can see and copy this. ${HER_NAME} scans this exact code to reach her locked surprise.`}
+      >
+        <HeartQrCard inviteToken={accessGate?.inviteToken} />
       </Panel>
 
       <Panel
