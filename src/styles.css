@@ -61,6 +61,7 @@
   --animate-glow: glow 3.5s ease-in-out infinite;
   --animate-eq-bar: eq-bar 0.9s ease-in-out infinite;
   --animate-seal-burst: seal-burst 1.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-fly-post: fly-post 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 
   @keyframes float-up {
     0% { transform: translateY(0) rotate(0deg) scale(0.8); opacity: 0; }
@@ -83,6 +84,12 @@
     0% { transform: translate(0, 0) scale(0.4); opacity: 0; }
     20% { opacity: 1; }
     100% { transform: translate(var(--tx, 0px), var(--ty, -70px)) scale(1.1); opacity: 0; }
+  }
+  @keyframes fly-post {
+    0% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+    22% { transform: translate(0, 12px) scale(0.92) rotate(-4deg); opacity: 1; }
+    45% { transform: translate(18px, -16px) scale(1.04) rotate(8deg); opacity: 1; }
+    100% { transform: translate(220px, -260px) scale(0.32) rotate(24deg); opacity: 0; }
   }
 }
 
