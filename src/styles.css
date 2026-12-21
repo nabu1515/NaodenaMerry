@@ -1,0 +1,171 @@
+/*
+ * Tailwind v4 entry: config lives here, with no tailwind.config.js or PostCSS plugin.
+ * Keep every @import in this top block. Web fonts load through <link> in src/routes/__root.tsx.
+ */
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --font-sans: "Jost", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", ui-serif, Georgia, serif;
+  --font-script: "Pinyon Script", "Cormorant Garamond", cursive;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-rose: var(--rose);
+  --color-gold-soft: var(--gold-soft);
+  --color-ink: var(--ink);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --animate-float-up: float-up 14s linear infinite;
+  --animate-rise: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-glow: glow 3.5s ease-in-out infinite;
+
+  @keyframes float-up {
+    0% { transform: translateY(0) rotate(0deg) scale(0.8); opacity: 0; }
+    12% { opacity: 0.75; }
+    100% { transform: translateY(-115vh) rotate(28deg) scale(1.15); opacity: 0; }
+  }
+  @keyframes rise {
+    from { transform: translateY(22px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes glow {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent); }
+    50% { box-shadow: 0 0 34px 2px color-mix(in oklab, var(--primary) 38%, transparent); }
+  }
+}
+
+/* One look only: candlelit wine-black with champagne gold. */
+:root {
+  color-scheme: dark;
+  --radius: 0.9rem;
+  --ink: oklch(0.13 0.025 15);
+  --background: oklch(0.155 0.03 15);
+  --foreground: oklch(0.95 0.02 80);
+  --card: oklch(0.2 0.04 15);
+  --card-foreground: oklch(0.95 0.02 80);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
+  --primary: oklch(0.82 0.1 85);
+  --primary-foreground: oklch(0.18 0.035 15);
+  --secondary: oklch(0.26 0.05 15);
+  --secondary-foreground: oklch(0.95 0.02 80);
+  --muted: oklch(0.24 0.04 15);
+  --muted-foreground: oklch(0.76 0.035 60);
+  --accent: oklch(0.36 0.11 15);
+  --accent-foreground: oklch(0.97 0.015 80);
+  --destructive: oklch(0.66 0.2 25);
+  --destructive-foreground: oklch(0.98 0.01 80);
+  --border: oklch(0.82 0.1 85 / 22%);
+  --input: oklch(0.82 0.1 85 / 30%);
+  --ring: oklch(0.82 0.1 85);
+  --rose: oklch(0.62 0.17 12);
+  --gold-soft: oklch(0.9 0.06 88);
+  --gradient-gold: linear-gradient(120deg, oklch(0.9 0.07 90), oklch(0.76 0.11 78) 55%, oklch(0.9 0.07 90));
+  --gradient-velvet: radial-gradient(120% 90% at 50% 0%, oklch(0.27 0.08 15) 0%, var(--background) 62%);
+  --shadow-luxe: 0 30px 80px -30px oklch(0 0 0 / 70%), 0 0 0 1px oklch(0.82 0.1 85 / 14%);
+  --chart-1: var(--primary);
+  --chart-2: var(--rose);
+  --chart-3: var(--accent);
+  --chart-4: var(--gold-soft);
+  --chart-5: var(--muted-foreground);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-weight: 300;
+    letter-spacing: 0.01em;
+  }
+}
+
+@utility text-gold {
+  background-image: var(--gradient-gold);
+  background-clip: text;
+  color: transparent;
+}
+
+@utility bg-velvet {
+  background-image: var(--gradient-velvet);
+}
+
+@utility bg-gold {
+  background-image: var(--gradient-gold);
+}
+
+@utility shadow-luxe {
+  box-shadow: var(--shadow-luxe);
+}
+
+@utility eyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-hearts {
+    display: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
