@@ -265,7 +265,7 @@ function Index() {
     );
   }
 
-  const { photos, music, secretNote } = unlocked;
+  const { photos, music, secretNote, reasons } = unlocked;
 
   return (
     <main className="bg-velvet animate-rise">
@@ -364,9 +364,12 @@ function Index() {
         )}
       </Section>
 
-      <Section eyebrow="Tap each heart" title="Six reasons, out of a thousand">
+      <Section
+        eyebrow="Tap each heart"
+        title={reasons.length === 6 ? "Six reasons, out of a thousand" : `${reasons.length} reasons, out of a thousand`}
+      >
         <div className="mx-auto max-w-4xl">
-          <Reasons />
+          <Reasons reasons={reasons} />
         </div>
       </Section>
 
