@@ -3,11 +3,13 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 import {
+  DEFAULT_REASONS,
   DEFAULT_SECRET_NOTE,
   MAX_MUSIC_SIZE_BYTES,
   accessGateUpdateSchema,
   canAddGalleryPhoto,
   planSchema,
+  reasonsSchema,
   secretNoteSchema,
   type AccessGateAdmin,
   type GateStatus,
@@ -28,6 +30,7 @@ import {
   loadDatePlans,
   loadMusic,
   loadPhotos,
+  loadReasons,
   loadSecretNote,
   photoRowById,
   photoRows,
@@ -35,6 +38,7 @@ import {
   removePhotoRows,
   rotateInviteToken,
   saveAccessGate,
+  saveReasons,
   saveSecretNote,
   sealSiteAfterResponse,
   storeMusic,
@@ -93,11 +97,16 @@ export const unlockSurprise = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<UnlockResult> => {
     const check = await verifyUnlockRequest(data);
     if (!check.ok) return check;
-    const [photos, music, secretNote] = await Promise.all([loadPhotos(), loadMusic(), loadSecretNote()]);
+    const [photos, music, secretNote, reasons] = await Promise.all([
+      loadPhotos(),
+      loadMusic(),
+      loadSecretNote(),
+      loadReasons(),
+    ]);
     return {
       ok: true,
       unlockProof: check.unlockProof,
-      content: { photos, music, secretNote },
+      content: { photos, music, secretNote, reasons },
     };
   });
 
@@ -144,10 +153,11 @@ export type AdminData = {
   photos: PhotoSet;
   music: MusicTrack | null;
   secretNote: SecretNote;
+  reasons: string[];
   accessGate: AccessGateAdmin | null;
 };
 
-/** Owner only: her choices, photos, background music, secret note, and access gate settings. */
+/** Owner only: her choices, photos, background music, secret note, reasons, and access gate settings. */
 export const getAdminData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseUser])
   .handler(async ({ context }): Promise<AdminData> => {
@@ -157,17 +167,19 @@ export const getAdminData = createServerFn({ method: "GET" })
       photos: { hero: null, gallery: [] },
       music: null,
       secretNote: DEFAULT_SECRET_NOTE,
+      reasons: [...DEFAULT_REASONS],
       accessGate: null,
     };
     if (!(await isAdminUser(context.userId, context.userEmail))) return none;
-    const [plans, photos, music, secretNote, accessGate] = await Promise.all([
+    const [plans, photos, music, secretNote, reasons, accessGate] = await Promise.all([
       loadDatePlans(),
       loadPhotos(),
       loadMusic(),
       loadSecretNote(),
+      loadReasons(),
       loadAccessGate(),
     ]);
-    return { isAdmin: true, plans, photos, music, secretNote, accessGate };
+    return { isAdmin: true, plans, photos, music, secretNote, reasons, accessGate };
   });
 
 type UploadResult = { ok: true } | { ok: false; error: string };
@@ -273,4 +285,13 @@ export const regenerateQrLink = createServerFn({ method: "POST" })
     if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
     const accessGate = await rotateInviteToken();
     return { ok: true, accessGate };
+  });
+
+export const updateReasons = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .inputValidator((d) => reasonsSchema.parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
+    const ok = await saveReasons(data);
+    return { ok };
   });
