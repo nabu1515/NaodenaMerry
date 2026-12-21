@@ -1,137 +1,129 @@
-import { Music, Pause, Play } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 import type { MusicTrack } from "@/lib/anniversary";
 
-const TARGET_VOLUME = 0.45;
+const TARGET_VOLUME = 0.5;
 const FADE_STEP_MS = 80;
-const FADE_STEP_DELTA = 0.03;
+const FADE_STEP_DELTA = 0.035;
 
-export function MusicPlayer({ track }: { track: MusicTrack | null }) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const fadeRef = useRef<number | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [waitingForTap, setWaitingForTap] = useState(false);
+/** Tiny silent WAV used only to unlock the <audio> element synchronously on tap (iOS/Android). */
+export const SILENT_AUDIO_DATA_URI =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
-  const clearFade = useCallback(() => {
-    if (fadeRef.current !== null) {
-      window.clearInterval(fadeRef.current);
-      fadeRef.current = null;
+export function primeAudioElement(audio: HTMLAudioElement | null): void {
+  if (!audio) return;
+  try {
+    if (!audio.src || audio.src === window.location.href) {
+      audio.src = SILENT_AUDIO_DATA_URI;
     }
-  }, []);
-
-  const playWithFade = useCallback(async (): Promise<boolean> => {
-    const audio = audioRef.current;
-    if (!audio) return false;
-    clearFade();
     audio.volume = 0;
-    try {
-      await audio.play();
-      setIsPlaying(true);
-      setWaitingForTap(false);
-      fadeRef.current = window.setInterval(() => {
-        if (!audioRef.current) {
-          clearFade();
-          return;
-        }
-        const next = Math.min(TARGET_VOLUME, audioRef.current.volume + FADE_STEP_DELTA);
-        audioRef.current.volume = next;
-        if (next >= TARGET_VOLUME) clearFade();
-      }, FADE_STEP_MS);
-      return true;
-    } catch {
-      setIsPlaying(false);
-      setWaitingForTap(true);
-      return false;
+    const p = audio.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(() => {
+        // Browser may still require a subsequent gesture; handled by unlock listeners.
+      });
     }
-  }, [clearFade]);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Pure background audio player — NO visible Play/Pause button.
+ * Starts automatically with a smooth fade-in (and unlocks seamlessly on first
+ * touch/click/key if a browser blocked initial autoplay).
+ */
+export function MusicPlayer({
+  track,
+  sharedAudioRef,
+}: {
+  track: MusicTrack | null;
+  sharedAudioRef?: RefObject<HTMLAudioElement | null>;
+}) {
+  const internalRef = useRef<HTMLAudioElement>(null);
+  const fadeRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!track) return;
+    const audio = sharedAudioRef?.current ?? internalRef.current;
+    if (!audio) return;
+
     let cancelled = false;
-    let unlocked = false;
+
+    const clearFade = () => {
+      if (fadeRef.current !== null) {
+        window.clearInterval(fadeRef.current);
+        fadeRef.current = null;
+      }
+    };
+
+    const startPlayback = async (): Promise<boolean> => {
+      if (cancelled) return false;
+      try {
+        if (audio.src !== track.url) {
+          audio.src = track.url;
+          audio.load();
+        }
+        audio.loop = true;
+        if (!audio.paused && audio.volume >= TARGET_VOLUME - 0.01) return true;
+        clearFade();
+        audio.volume = 0;
+        await audio.play();
+        fadeRef.current = window.setInterval(() => {
+          if (cancelled || audio.paused) {
+            clearFade();
+            return;
+          }
+          const next = Math.min(TARGET_VOLUME, audio.volume + FADE_STEP_DELTA);
+          audio.volume = next;
+          if (next >= TARGET_VOLUME) clearFade();
+        }, FADE_STEP_MS);
+        return true;
+      } catch {
+        return false;
+      }
+    };
 
     const removeUnlockListeners = () => {
-      window.removeEventListener("pointerdown", handleFirstInteraction);
-      window.removeEventListener("keydown", handleFirstInteraction);
+      window.removeEventListener("pointerdown", handleGesture);
+      window.removeEventListener("touchstart", handleGesture);
+      window.removeEventListener("click", handleGesture);
+      window.removeEventListener("keydown", handleGesture);
     };
 
-    const handleFirstInteraction = (event: Event) => {
-      if (unlocked || cancelled) return;
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("[data-music-player]")) return;
-      unlocked = true;
-      removeUnlockListeners();
-      void playWithFade();
+    const handleGesture = () => {
+      void startPlayback().then((started) => {
+        if (started) removeUnlockListeners();
+      });
     };
 
-    // Try gentle autoplay immediately; if blocked, start seamlessly on first tap anywhere.
-    void playWithFade().then((started) => {
+    const handleVisibility = () => {
+      if (!document.hidden && audio.paused && !cancelled) {
+        void startPlayback();
+      }
+    };
+
+    void startPlayback().then((started) => {
       if (cancelled) return;
       if (!started) {
-        window.addEventListener("pointerdown", handleFirstInteraction, { passive: true });
-        window.addEventListener("keydown", handleFirstInteraction, { passive: true });
-      } else {
-        unlocked = true;
+        window.addEventListener("pointerdown", handleGesture, { passive: true });
+        window.addEventListener("touchstart", handleGesture, { passive: true });
+        window.addEventListener("click", handleGesture, { passive: true });
+        window.addEventListener("keydown", handleGesture, { passive: true });
       }
     });
+
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       cancelled = true;
       clearFade();
       removeUnlockListeners();
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [track, playWithFade, clearFade]);
+  }, [track, sharedAudioRef]);
 
-  if (!track) return null;
+  if (sharedAudioRef || !track) return null;
 
-  const togglePlay = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (isPlaying) {
-      clearFade();
-      audio.pause();
-      setIsPlaying(false);
-      setWaitingForTap(false);
-    } else {
-      void playWithFade();
-    }
-  };
-
-  return (
-    <>
-      <audio ref={audioRef} src={track.url} loop preload="auto" playsInline />
-      <div data-music-player className="fixed bottom-5 right-5 z-40">
-        <button
-          type="button"
-          onClick={togglePlay}
-          aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
-          className={`group flex items-center gap-2.5 rounded-full border border-primary/40 bg-card/85 px-3.5 py-2.5 text-foreground shadow-luxe backdrop-blur-md transition-all hover:border-primary hover:bg-card active:scale-95 ${
-            waitingForTap ? "animate-glow" : ""
-          }`}
-        >
-          <span className="flex size-8 items-center justify-center rounded-full bg-gold text-primary-foreground shadow-sm">
-            {isPlaying ? <Pause className="size-3.5 fill-current" /> : <Play className="size-3.5 translate-x-px fill-current" />}
-          </span>
-
-          <span className="flex max-w-36 flex-col text-left leading-tight">
-            <span className="truncate text-[0.65rem] uppercase tracking-[0.22em] text-primary">
-              {isPlaying ? "Now playing" : waitingForTap ? "Tap for music" : "Paused"}
-            </span>
-            <span className="truncate font-display text-sm text-foreground">{track.title}</span>
-          </span>
-
-          {isPlaying ? (
-            <span aria-hidden className="ml-0.5 flex h-4 items-end gap-0.5 pr-1">
-              <span className="h-full w-0.5 origin-bottom animate-eq-bar rounded-full bg-primary" style={{ animationDelay: "0s" }} />
-              <span className="h-full w-0.5 origin-bottom animate-eq-bar rounded-full bg-primary" style={{ animationDelay: "0.22s" }} />
-              <span className="h-full w-0.5 origin-bottom animate-eq-bar rounded-full bg-primary" style={{ animationDelay: "0.45s" }} />
-            </span>
-          ) : (
-            <Music aria-hidden className="mr-0.5 size-3.5 text-primary/70 transition-transform group-hover:scale-110" />
-          )}
-        </button>
-      </div>
-    </>
-  );
+  return <audio ref={internalRef} src={track.url} loop autoPlay preload="auto" playsInline className="hidden" aria-hidden />;
 }
