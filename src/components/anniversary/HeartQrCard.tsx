@@ -1,4 +1,4 @@
-import { Copy, Download, Link2 } from "lucide-react";
+import { Copy, Download, ExternalLink, Link2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -7,13 +7,37 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { buildHeartQr } from "@/lib/heart-qr";
 
-// Print colours: fixed, so the code scans the same on paper and on screen.
+// Print colours: fixed, high-contrast burgundy dots on soft blush inside a gold heart.
 const PAPER = "#ffffff";
 const HEART = "#fff4f2";
-const CODE = "#4a0d1b";
-const DECO = "#c9566e";
+const DOT = "#4a0d1b";
 const EDGE = "#c9a45c";
 const SIZE = 1400;
+
+function isInsideFinder(mCol: number, mRow: number, count: number): boolean {
+  const inTopLeft = mCol < 7 && mRow < 7;
+  const inTopRight = mCol >= count - 7 && mRow < 7;
+  const inBottomLeft = mCol < 7 && mRow >= count - 7;
+  return inTopLeft || inTopRight || inBottomLeft;
+}
+
+function drawRoundedEye(ctx: CanvasRenderingContext2D, x: number, y: number, cell: number) {
+  const s = cell * 7;
+  ctx.fillStyle = DOT;
+  ctx.beginPath();
+  ctx.roundRect(x, y, s, s, cell * 1.9);
+  ctx.fill();
+
+  ctx.fillStyle = HEART;
+  ctx.beginPath();
+  ctx.roundRect(x + cell, y + cell, cell * 5, cell * 5, cell * 1.25);
+  ctx.fill();
+
+  ctx.fillStyle = DOT;
+  ctx.beginPath();
+  ctx.roundRect(x + cell * 2, y + cell * 2, cell * 3, cell * 3, cell * 0.9);
+  ctx.fill();
+}
 
 function draw(canvas: HTMLCanvasElement, text: string) {
   const ctx = canvas.getContext("2d");
@@ -27,6 +51,7 @@ function draw(canvas: HTMLCanvasElement, text: string) {
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, SIZE, SIZE);
 
+  // Seamless blush heart background (no stark square box breaking the heart shape).
   ctx.beginPath();
   qr.outline.forEach((point, i) => {
     const x = ox + point.x * cell;
@@ -37,28 +62,32 @@ function draw(canvas: HTMLCanvasElement, text: string) {
   ctx.closePath();
   ctx.fillStyle = HEART;
   ctx.fill();
-  ctx.lineWidth = cell * 0.7;
+  ctx.lineWidth = cell * 0.72;
   ctx.lineJoin = "round";
   ctx.strokeStyle = EDGE;
   ctx.stroke();
 
-  // A clean white square behind the real code keeps it easy to scan.
-  ctx.fillStyle = PAPER;
-  ctx.fillRect(ox + qr.codeBox.col * cell, oy + qr.codeBox.row * cell, qr.codeBox.size * cell, qr.codeBox.size * cell);
-
+  // Every single dot inside the heart shares the exact same circle shape, size, and colour.
+  const dotRadius = cell * 0.43;
+  ctx.fillStyle = DOT;
   for (const item of qr.cells) {
-    const x = ox + item.col * cell;
-    const y = oy + item.row * cell;
     if (item.kind === "data") {
-      ctx.fillStyle = CODE;
-      ctx.fillRect(x, y, cell + 0.6, cell + 0.6);
-    } else {
-      ctx.fillStyle = DECO;
-      ctx.beginPath();
-      ctx.arc(x + cell / 2, y + cell / 2, cell * 0.36, 0, Math.PI * 2);
-      ctx.fill();
+      const mCol = item.col - qr.qrStart.col;
+      const mRow = item.row - qr.qrStart.row;
+      if (isInsideFinder(mCol, mRow, qr.qrStart.count)) continue;
     }
+    const cx = ox + item.col * cell + cell / 2;
+    const cy = oy + item.row * cell + cell / 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, dotRadius, 0, Math.PI * 2);
+    ctx.fill();
   }
+
+  // Matching softly-rounded finder eyes so phone cameras lock on instantly.
+  const { col: qCol, row: qRow, count } = qr.qrStart;
+  drawRoundedEye(ctx, ox + qCol * cell, oy + qRow * cell, cell);
+  drawRoundedEye(ctx, ox + (qCol + count - 7) * cell, oy + qRow * cell, cell);
+  drawRoundedEye(ctx, ox + qCol * cell, oy + (qRow + count - 7) * cell, cell);
 }
 
 export function HeartQrCard({ inviteToken }: { inviteToken?: string }) {
@@ -152,9 +181,17 @@ export function HeartQrCard({ inviteToken }: { inviteToken?: string }) {
           <Button onClick={copyLink} variant="ghost" className="rounded-full">
             <Link2 /> Copy link
           </Button>
+          {link && (
+            <Button asChild variant="ghost" className="rounded-full">
+              <a href={link} target="_blank" rel="noreferrer">
+                <ExternalLink /> Test link
+              </a>
+            </Button>
+          )}
         </div>
         <p className="text-sm text-muted-foreground">
-          Print it on a card or a gift tag. Anyone without this exact QR link sees only a private lock screen.
+          All dots across the heart now share one uniform design. Print it on a card or tag and test-scan once before
+          giving it to her.
         </p>
       </div>
     </div>
