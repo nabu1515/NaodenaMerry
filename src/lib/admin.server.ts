@@ -89,10 +89,16 @@ export async function loadPhotos(): Promise<PhotoSet> {
     console.error("Could not sign photo links", signError);
     return empty;
   }
-  // The server may reach storage on an internal address; the browser needs the public one.
-  const publicBase = String(
-    import.meta.env["VITE_SUPABASE_URL"] ?? process.env["SUPABASE_URL"] ?? "",
-  ).replace(/\/+$/, "");
+  // Prefer runtime SUPABASE_URL and never rewrite links to the legacy Lovable Cloud host.
+  const runtimeUrl = String(process.env["SUPABASE_URL"] ?? "").trim();
+  const viteUrl = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").trim();
+  const rawBase =
+    runtimeUrl && !runtimeUrl.includes("hvznkoezpmzbybqmytgi")
+      ? runtimeUrl
+      : viteUrl && !viteUrl.includes("hvznkoezpmzbybqmytgi")
+        ? viteUrl
+        : "";
+  const publicBase = rawBase.replace(/\/+$/, "");
   const urlByPath = new Map<string, string>();
   for (const item of signed) {
     if (!item.path || !item.signedUrl) continue;
