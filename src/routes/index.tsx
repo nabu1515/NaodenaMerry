@@ -156,7 +156,7 @@ function Index() {
   const handleUnlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!specialName.trim()) {
-      setError("Please type the special name first.");
+      setError("Please enter our Anniversary Day (DD/MM/YY in GC).");
       return;
     }
     setError(null);
@@ -244,15 +244,15 @@ function Index() {
           <Lock className="size-7" />
         </span>
         <p className="eyebrow mt-6">Closed for you</p>
-        <h1 className="mt-2 font-script text-5xl text-gold">A private surprise</h1>
+        <h1 className="mt-2 font-queen text-5xl font-medium italic tracking-wide text-gold">Surprise</h1>
         <p className="mt-3 font-display text-lg leading-relaxed text-foreground/90">{gate.promptText}</p>
 
         <form onSubmit={handleUnlock} className="mt-6 space-y-4">
           <Input
             type="text"
             autoComplete="off"
-            aria-label="Special name"
-            placeholder="Write your special name…"
+            aria-label="Anniversary Day (DD/MM/YY in GC)"
+            placeholder="DD/MM/YY"
             value={specialName}
             onChange={(event) => setSpecialName(event.target.value)}
             disabled={checking}
@@ -305,7 +305,7 @@ function Index() {
         <div className="relative z-10 mx-auto max-w-3xl px-6 pb-28 pt-24 text-center sm:pb-24">
           <p className="eyebrow animate-rise">6 · January · 2027</p>
           <h1
-            className="animate-rise mt-6 font-script text-7xl leading-none text-gold sm:text-9xl"
+            className="animate-rise mt-6 font-queen text-6xl font-medium italic leading-tight tracking-wide text-gold sm:text-8xl"
             style={{ animationDelay: "0.15s" }}
           >
             {HER_NAME}
@@ -344,7 +344,7 @@ function Index() {
 
       <Section eyebrow="From my heart" title="A letter for you">
         <article className="mx-auto max-w-2xl rounded-3xl border border-border bg-card/70 p-7 shadow-luxe backdrop-blur-sm sm:p-12">
-          <p className="font-script text-5xl text-gold">{HER_NAME},</p>
+          <p className="font-queen text-4xl font-medium italic tracking-wide text-gold sm:text-5xl">{HER_NAME},</p>
           <div className="mt-6 space-y-5 font-display text-xl leading-relaxed text-foreground/90 sm:text-2xl">
             <p>
               I still remember the moment I knew my life had quietly changed. It was nothing loud, only you, smiling,
@@ -396,7 +396,9 @@ function Index() {
       </Section>
 
       <footer className="border-t border-border px-6 py-10 text-center">
-        <p className="font-script text-3xl text-gold">Made with love, for {HER_NAME}</p>
+        <p className="font-queen text-2xl font-medium italic tracking-wide text-gold sm:text-3xl">
+          Made with love, for {HER_NAME}
+        </p>
       </footer>
 
       <MusicPlayer track={music} sharedAudioRef={audioRef} />
