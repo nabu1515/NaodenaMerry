@@ -252,7 +252,7 @@ function Index() {
             type="text"
             autoComplete="off"
             aria-label="Anniversary Day (DD/MM/YY in GC)"
-            placeholder="DD/MM/YY"
+            placeholder="DD/MM"
             value={specialName}
             onChange={(event) => setSpecialName(event.target.value)}
             disabled={checking}
