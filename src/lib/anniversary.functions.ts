@@ -1,18 +1,31 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createMiddleware, createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { canAddGalleryPhoto, planSchema, type PhotoSet, type SavedPlan } from "@/lib/anniversary";
 
 import {
+  authenticateSupabaseToken,
   insertPlan,
-  isAdmin,
+  isAdminUser,
+  loadDatePlans,
   loadPhotos,
   photoRowById,
   photoRows,
   removePhotoRows,
   storePhoto,
 } from "./admin.server";
+
+const requireSupabaseUser = createMiddleware({ type: "function" }).server(async ({ next }) => {
+  const request = getRequest();
+  const user = await authenticateSupabaseToken(request?.headers?.get("authorization") ?? null);
+  return next({
+    context: {
+      userId: user.userId,
+      userEmail: user.email,
+    },
+  });
+});
 
 /** Public: the photos shown on her page. */
 export const getPhotos = createServerFn({ method: "GET" }).handler(async (): Promise<PhotoSet> => {
@@ -42,36 +55,19 @@ export type AdminData = { isAdmin: boolean; plans: SavedPlan[]; photos: PhotoSet
 
 /** Owner only: her choices and the photos. */
 export const getAdminData = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseUser])
   .handler(async ({ context }): Promise<AdminData> => {
     const none: AdminData = { isAdmin: false, plans: [], photos: { hero: null, gallery: [] } };
-    if (!(await isAdmin(context.supabase, context.userId))) return none;
-    const { data, error } = await context.supabase
-      .from("date_plans")
-      .select("id, plan_date, plan_time, place, food, note, created_at")
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (error) throw new Error("Could not load her choices.");
-    return {
-      isAdmin: true,
-      plans: data.map((row) => ({
-        id: row.id,
-        planDate: row.plan_date,
-        planTime: row.plan_time,
-        place: row.place,
-        food: row.food,
-        note: row.note ?? "",
-        createdAt: row.created_at,
-      })),
-      photos: await loadPhotos(),
-    };
+    if (!(await isAdminUser(context.userId, context.userEmail))) return none;
+    const [plans, photos] = await Promise.all([loadDatePlans(), loadPhotos()]);
+    return { isAdmin: true, plans, photos };
   });
 
 type UploadResult = { ok: true } | { ok: false; error: string };
 
 /** Owner only: add a gallery photo (10 at most) or replace the opening picture. */
 export const uploadPhoto = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseUser])
   .inputValidator((d) => {
     if (!(d instanceof FormData)) throw new Error("Expected a photo upload.");
     const slot = z.enum(["hero", "gallery"]).parse(d.get("slot"));
@@ -84,7 +80,7 @@ export const uploadPhoto = createServerFn({ method: "POST" })
     return { slot, file };
   })
   .handler(async ({ data, context }): Promise<UploadResult> => {
-    if (!(await isAdmin(context.supabase, context.userId))) {
+    if (!(await isAdminUser(context.userId, context.userEmail))) {
       return { ok: false, error: "Only the owner can add photos." };
     }
     const existing = await photoRows(data.slot);
@@ -99,10 +95,10 @@ export const uploadPhoto = createServerFn({ method: "POST" })
   });
 
 export const deletePhoto = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseUser])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    if (!(await isAdmin(context.supabase, context.userId))) return { ok: false };
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
     const row = await photoRowById(data.id);
     if (row) await removePhotoRows([row]);
     return { ok: true };
