@@ -2,9 +2,55 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import type { Photo, PhotoSet, SavedPlan } from "@/lib/anniversary";
+import {
+  DEFAULT_SECRET_NOTE,
+  type MusicTrack,
+  type Photo,
+  type PhotoSet,
+  type SavedPlan,
+  type SecretNote,
+} from "@/lib/anniversary";
 
-const BUCKET = "photos";
+const PHOTOS_BUCKET = "photos";
+const MUSIC_BUCKET = "music";
+const MUSIC_SETTING_KEY = "background_music";
+const SECRET_NOTE_KEY = "secret_note";
+const LEGACY_LOVABLE_REF = "hvznkoezpmzbybqmytgi";
+
+type SettingsRow = { key: string; value: unknown };
+type SettingsQuery = {
+  select: (cols: string) => {
+    eq: (col: string, val: string) => {
+      maybeSingle: () => Promise<{ data: SettingsRow | null; error: unknown }>;
+    };
+  };
+  upsert: (
+    row: { key: string; value: Record<string, unknown>; updated_at: string },
+    opts?: { onConflict?: string },
+  ) => Promise<{ error: unknown }>;
+  delete: () => {
+    eq: (col: string, val: string) => Promise<{ error: unknown }>;
+  };
+};
+
+function settingsTable(): SettingsQuery {
+  return (supabaseAdmin as unknown as { from: (t: string) => SettingsQuery }).from("site_settings");
+}
+
+function normalizeSignedUrl(signedUrl: string): string {
+  // Prefer runtime SUPABASE_URL and never rewrite links to the legacy Lovable Cloud host.
+  const runtimeUrl = String(process.env["SUPABASE_URL"] ?? "").trim();
+  const viteUrl = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").trim();
+  const rawBase =
+    runtimeUrl && !runtimeUrl.includes(LEGACY_LOVABLE_REF)
+      ? runtimeUrl
+      : viteUrl && !viteUrl.includes(LEGACY_LOVABLE_REF)
+        ? viteUrl
+        : "";
+  const publicBase = rawBase.replace(/\/+$/, "");
+  const parsed = new URL(signedUrl);
+  return publicBase ? publicBase + parsed.pathname + parsed.search : signedUrl;
+}
 
 /** Checked with the caller's own client, never the admin one. */
 export async function isAdmin(supabase: SupabaseClient<Database>, userId: string): Promise<boolean> {
@@ -81,7 +127,7 @@ export async function loadPhotos(): Promise<PhotoSet> {
   }
   if (rows.length === 0) return empty;
 
-  const { data: signed, error: signError } = await supabaseAdmin.storage.from(BUCKET).createSignedUrls(
+  const { data: signed, error: signError } = await supabaseAdmin.storage.from(PHOTOS_BUCKET).createSignedUrls(
     rows.map((row) => row.storage_path),
     60 * 60 * 24,
   );
@@ -89,21 +135,10 @@ export async function loadPhotos(): Promise<PhotoSet> {
     console.error("Could not sign photo links", signError);
     return empty;
   }
-  // Prefer runtime SUPABASE_URL and never rewrite links to the legacy Lovable Cloud host.
-  const runtimeUrl = String(process.env["SUPABASE_URL"] ?? "").trim();
-  const viteUrl = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").trim();
-  const rawBase =
-    runtimeUrl && !runtimeUrl.includes("hvznkoezpmzbybqmytgi")
-      ? runtimeUrl
-      : viteUrl && !viteUrl.includes("hvznkoezpmzbybqmytgi")
-        ? viteUrl
-        : "";
-  const publicBase = rawBase.replace(/\/+$/, "");
   const urlByPath = new Map<string, string>();
   for (const item of signed) {
     if (!item.path || !item.signedUrl) continue;
-    const parsed = new URL(item.signedUrl);
-    urlByPath.set(item.path, publicBase ? publicBase + parsed.pathname + parsed.search : item.signedUrl);
+    urlByPath.set(item.path, normalizeSignedUrl(item.signedUrl));
   }
 
   let hero: Photo | null = null;
@@ -119,7 +154,7 @@ export async function loadPhotos(): Promise<PhotoSet> {
 
 export async function removePhotoRows(rows: Array<{ id: string; storage_path: string }>): Promise<void> {
   if (rows.length === 0) return;
-  await supabaseAdmin.storage.from(BUCKET).remove(rows.map((row) => row.storage_path));
+  await supabaseAdmin.storage.from(PHOTOS_BUCKET).remove(rows.map((row) => row.storage_path));
   await supabaseAdmin
     .from("photos")
     .delete()
@@ -131,7 +166,7 @@ export async function removePhotoRows(rows: Array<{ id: string; storage_path: st
 
 export async function storePhoto(slot: "hero" | "gallery", file: File, path: string): Promise<string | null> {
   const { error: uploadError } = await supabaseAdmin.storage
-    .from(BUCKET)
+    .from(PHOTOS_BUCKET)
     .upload(path, file, { contentType: file.type, upsert: false });
   if (uploadError) {
     console.error("Photo upload failed", uploadError);
@@ -140,7 +175,7 @@ export async function storePhoto(slot: "hero" | "gallery", file: File, path: str
   const { error } = await supabaseAdmin.from("photos").insert({ slot, storage_path: path });
   if (error) {
     console.error("Photo row failed", error);
-    await supabaseAdmin.storage.from(BUCKET).remove([path]);
+    await supabaseAdmin.storage.from(PHOTOS_BUCKET).remove([path]);
     return "The photo could not be saved. Please try again.";
   }
   return null;
@@ -166,5 +201,106 @@ export async function insertPlan(plan: {
 }): Promise<boolean> {
   const { error } = await supabaseAdmin.from("date_plans").insert(plan);
   if (error) console.error("Could not save the date plan", error);
+  return !error;
+}
+
+export async function loadMusic(): Promise<MusicTrack | null> {
+  const { data, error } = await settingsTable().select("key, value").eq("key", MUSIC_SETTING_KEY).maybeSingle();
+  if (error || !data || !data.value || typeof data.value !== "object") return null;
+  const val = data.value as Record<string, unknown>;
+  const storagePath = typeof val["storagePath"] === "string" ? val["storagePath"] : "";
+  if (!storagePath) return null;
+  const title = typeof val["title"] === "string" && val["title"].trim() ? val["title"].trim() : "Our Song";
+  const fileName = typeof val["fileName"] === "string" ? val["fileName"] : "song";
+
+  const { data: signed, error: signError } = await supabaseAdmin.storage
+    .from(MUSIC_BUCKET)
+    .createSignedUrl(storagePath, 60 * 60 * 24);
+  if (signError || !signed?.signedUrl) {
+    console.error("Could not sign music link", signError);
+    return null;
+  }
+  return {
+    url: normalizeSignedUrl(signed.signedUrl),
+    title,
+    fileName,
+    storagePath,
+  };
+}
+
+export async function storeMusic(file: File, title: string, contentType: string, ext: string): Promise<string | null> {
+  const existing = await settingsTable().select("key, value").eq("key", MUSIC_SETTING_KEY).maybeSingle();
+  const prevPath =
+    existing.data?.value && typeof existing.data.value === "object"
+      ? String((existing.data.value as Record<string, unknown>)["storagePath"] ?? "")
+      : "";
+
+  const newPath = `track-${crypto.randomUUID()}.${ext}`;
+  const { error: uploadError } = await supabaseAdmin.storage
+    .from(MUSIC_BUCKET)
+    .upload(newPath, file, { contentType, upsert: false });
+  if (uploadError) {
+    console.error("Music upload failed", uploadError);
+    return "The song could not be uploaded. Try an MP3 or M4A under 15 MB.";
+  }
+
+  const cleanTitle = title.trim() || file.name.replace(/\.[^.]+$/, "") || "Our Song";
+  const { error: saveError } = await settingsTable().upsert(
+    {
+      key: MUSIC_SETTING_KEY,
+      value: {
+        storagePath: newPath,
+        title: cleanTitle.slice(0, 80),
+        fileName: file.name.slice(0, 120),
+      },
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  if (saveError) {
+    console.error("Music setting save failed", saveError);
+    await supabaseAdmin.storage.from(MUSIC_BUCKET).remove([newPath]);
+    return "The song could not be saved. Please try again.";
+  }
+
+  if (prevPath) {
+    await supabaseAdmin.storage.from(MUSIC_BUCKET).remove([prevPath]);
+  }
+  return null;
+}
+
+export async function removeMusic(): Promise<void> {
+  const existing = await settingsTable().select("key, value").eq("key", MUSIC_SETTING_KEY).maybeSingle();
+  const prevPath =
+    existing.data?.value && typeof existing.data.value === "object"
+      ? String((existing.data.value as Record<string, unknown>)["storagePath"] ?? "")
+      : "";
+  if (prevPath) {
+    await supabaseAdmin.storage.from(MUSIC_BUCKET).remove([prevPath]);
+  }
+  await settingsTable().delete().eq("key", MUSIC_SETTING_KEY);
+}
+
+export async function loadSecretNote(): Promise<SecretNote> {
+  const { data, error } = await settingsTable().select("key, value").eq("key", SECRET_NOTE_KEY).maybeSingle();
+  if (error || !data || !data.value || typeof data.value !== "object") return DEFAULT_SECRET_NOTE;
+  const val = data.value as Record<string, unknown>;
+  const title = typeof val["title"] === "string" && val["title"].trim() ? val["title"].trim() : DEFAULT_SECRET_NOTE.title;
+  const message =
+    typeof val["message"] === "string" && val["message"].trim() ? val["message"].trim() : DEFAULT_SECRET_NOTE.message;
+  const signature = typeof val["signature"] === "string" ? val["signature"].trim() : DEFAULT_SECRET_NOTE.signature;
+  return { title, message, signature };
+}
+
+export async function saveSecretNote(note: SecretNote): Promise<boolean> {
+  const { error } = await settingsTable().upsert(
+    {
+      key: SECRET_NOTE_KEY,
+      value: { title: note.title, message: note.message, signature: note.signature },
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  if (error) console.error("Could not save secret note", error);
   return !error;
 }
