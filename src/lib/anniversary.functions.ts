@@ -5,20 +5,26 @@ import { z } from "zod";
 import {
   DEFAULT_SECRET_NOTE,
   MAX_MUSIC_SIZE_BYTES,
+  accessGateUpdateSchema,
   canAddGalleryPhoto,
   planSchema,
   secretNoteSchema,
+  type AccessGateAdmin,
+  type GateStatus,
   type MusicTrack,
   type PhotoSet,
   type SavedPlan,
   type SecretNote,
   type SiteExtras,
+  type UnlockedContent,
 } from "@/lib/anniversary";
 
 import {
   authenticateSupabaseToken,
+  checkGateStatus,
   insertPlan,
   isAdminUser,
+  loadAccessGate,
   loadDatePlans,
   loadMusic,
   loadPhotos,
@@ -27,9 +33,13 @@ import {
   photoRows,
   removeMusic,
   removePhotoRows,
+  rotateInviteToken,
+  saveAccessGate,
   saveSecretNote,
+  sealSiteAfterResponse,
   storeMusic,
   storePhoto,
+  verifyUnlockRequest,
 } from "./admin.server";
 
 const ALLOWED_AUDIO_EXTENSIONS = new Set(["mp3", "m4a", "wav", "ogg", "webm", "aac"]);
@@ -53,31 +63,69 @@ const requireSupabaseUser = createMiddleware({ type: "function" }).server(async 
   });
 });
 
-/** Public: the photos shown on her page. */
+/** Public gate check: never leaks inviteToken, passcode, photos, music, or secret note. */
+export const checkInviteGate = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ key: z.string().max(120).default("") }).parse(d))
+  .handler(async ({ data }): Promise<GateStatus> => {
+    try {
+      return await checkGateStatus(data.key);
+    } catch (error) {
+      console.error("Could not check invite gate", error);
+      return { status: "qr_required" };
+    }
+  });
+
+export type UnlockResult =
+  | { ok: true; unlockProof: string; content: UnlockedContent }
+  | { ok: false; status: "qr_required" | "closed" | "wrong_name"; error: string };
+
+/** Unlocks the surprise content only when QR key + special name (or valid proof) match and site is open. */
+export const unlockSurprise = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        key: z.string().max(120).default(""),
+        specialName: z.string().max(100).optional(),
+        unlockProof: z.string().max(128).optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<UnlockResult> => {
+    const check = await verifyUnlockRequest(data);
+    if (!check.ok) return check;
+    const [photos, music, secretNote] = await Promise.all([loadPhotos(), loadMusic(), loadSecretNote()]);
+    return {
+      ok: true,
+      unlockProof: check.unlockProof,
+      content: { photos, music, secretNote },
+    };
+  });
+
+/** Legacy endpoint kept locked so unauthenticated scrapers cannot pull photos. */
 export const getPhotos = createServerFn({ method: "GET" }).handler(async (): Promise<PhotoSet> => {
-  try {
-    return await loadPhotos();
-  } catch (error) {
-    console.error("Could not load photos", error);
-    return { hero: null, gallery: [] };
-  }
+  return { hero: null, gallery: [] };
 });
 
-/** Public: background music and the secret envelope note. */
+/** Legacy endpoint kept locked so unauthenticated scrapers cannot pull extras. */
 export const getSiteExtras = createServerFn({ method: "GET" }).handler(async (): Promise<SiteExtras> => {
-  try {
-    const [music, secretNote] = await Promise.all([loadMusic(), loadSecretNote()]);
-    return { music, secretNote };
-  } catch (error) {
-    console.error("Could not load site extras", error);
-    return { music: null, secretNote: DEFAULT_SECRET_NOTE };
-  }
+  return { music: null, secretNote: DEFAULT_SECRET_NOTE };
 });
 
-/** Public: she sends her choices for the night. Nothing is returned to her browser. */
+/** Saves her response and automatically shuts down (seals) the site until reopened in /admin. */
 export const submitPlan = createServerFn({ method: "POST" })
-  .inputValidator((d) => planSchema.parse(d))
-  .handler(async ({ data }): Promise<{ ok: boolean }> => {
+  .inputValidator((d) =>
+    planSchema
+      .extend({
+        key: z.string().max(120).default(""),
+        unlockProof: z.string().max(128).default(""),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<{ ok: boolean; error?: string }> => {
+    const check = await verifyUnlockRequest({ key: data.key, unlockProof: data.unlockProof });
+    if (!check.ok) {
+      return { ok: false, error: check.error };
+    }
     const ok = await insertPlan({
       plan_date: data.planDate,
       plan_time: data.planTime,
@@ -85,7 +133,9 @@ export const submitPlan = createServerFn({ method: "POST" })
       food: data.food,
       note: data.note === "" ? null : data.note,
     });
-    return { ok };
+    if (!ok) return { ok: false, error: "Could not save your choices. Please try again." };
+    await sealSiteAfterResponse();
+    return { ok: true };
   });
 
 export type AdminData = {
@@ -94,9 +144,10 @@ export type AdminData = {
   photos: PhotoSet;
   music: MusicTrack | null;
   secretNote: SecretNote;
+  accessGate: AccessGateAdmin | null;
 };
 
-/** Owner only: her choices, photos, background music, and secret note. */
+/** Owner only: her choices, photos, background music, secret note, and access gate settings. */
 export const getAdminData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseUser])
   .handler(async ({ context }): Promise<AdminData> => {
@@ -106,15 +157,17 @@ export const getAdminData = createServerFn({ method: "GET" })
       photos: { hero: null, gallery: [] },
       music: null,
       secretNote: DEFAULT_SECRET_NOTE,
+      accessGate: null,
     };
     if (!(await isAdminUser(context.userId, context.userEmail))) return none;
-    const [plans, photos, music, secretNote] = await Promise.all([
+    const [plans, photos, music, secretNote, accessGate] = await Promise.all([
       loadDatePlans(),
       loadPhotos(),
       loadMusic(),
       loadSecretNote(),
+      loadAccessGate(),
     ]);
-    return { isAdmin: true, plans, photos, music, secretNote };
+    return { isAdmin: true, plans, photos, music, secretNote, accessGate };
   });
 
 type UploadResult = { ok: true } | { ok: false; error: string };
@@ -203,4 +256,21 @@ export const updateSecretNote = createServerFn({ method: "POST" })
     if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
     const ok = await saveSecretNote(data);
     return { ok };
+  });
+
+export const updateAccessGate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .inputValidator((d) => accessGateUpdateSchema.parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: boolean; accessGate?: AccessGateAdmin }> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
+    const accessGate = await saveAccessGate(data);
+    return { ok: true, accessGate };
+  });
+
+export const regenerateQrLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .handler(async ({ context }): Promise<{ ok: boolean; accessGate?: AccessGateAdmin }> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
+    const accessGate = await rotateInviteToken();
+    return { ok: true, accessGate };
   });
