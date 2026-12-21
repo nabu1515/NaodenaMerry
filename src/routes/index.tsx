@@ -8,18 +8,29 @@ import heroPortrait from "@/assets/hero-portrait.jpg.asset.json";
 import { Countdown } from "@/components/anniversary/Countdown";
 import { FloatingHearts } from "@/components/anniversary/FloatingHearts";
 import { Gallery } from "@/components/anniversary/Gallery";
+import { MusicPlayer } from "@/components/anniversary/MusicPlayer";
 import { Planner } from "@/components/anniversary/Planner";
 import { Reasons } from "@/components/anniversary/Reasons";
+import { SecretEnvelope } from "@/components/anniversary/SecretEnvelope";
 import { HER_NAME } from "@/lib/anniversary";
-import { getPhotos } from "@/lib/anniversary.functions";
+import { getPhotos, getSiteExtras } from "@/lib/anniversary.functions";
 
 const photosQuery = queryOptions({
   queryKey: ["photos"],
   queryFn: () => getPhotos(),
 });
 
+const extrasQuery = queryOptions({
+  queryKey: ["site-extras"],
+  queryFn: () => getSiteExtras(),
+});
+
 export const Route = createFileRoute("/")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(photosQuery),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(photosQuery),
+      context.queryClient.ensureQueryData(extrasQuery),
+    ]),
   head: () => ({
     meta: [
       { title: `For ${HER_NAME} — Our Anniversary` },
@@ -75,6 +86,7 @@ function Section({
 
 function Index() {
   const { data: photos } = useSuspenseQuery(photosQuery);
+  const { data: extras } = useSuspenseQuery(extrasQuery);
 
   return (
     <main className="bg-velvet">
@@ -160,10 +172,17 @@ function Index() {
           </div>
           <p className="mt-8 text-right font-script text-4xl text-gold">Forever yours</p>
         </article>
+
+        <SecretEnvelope note={extras.secretNote} />
       </Section>
 
       <Section eyebrow="Our memories" title="Moments I keep">
         <Gallery photos={photos.gallery} />
+        {photos.gallery.length > 0 && (
+          <p className="mt-5 text-center text-xs uppercase tracking-[0.26em] text-muted-foreground">
+            Tap any photo to open it full screen
+          </p>
+        )}
       </Section>
 
       <Section eyebrow="Tap each heart" title="Six reasons, out of a thousand">
@@ -179,9 +198,11 @@ function Index() {
         <Planner />
       </Section>
 
-      <footer className="border-t border-border px-6 py-10 text-center">
+      <footer className="border-t border-border px-6 py-10 pb-24 text-center sm:pb-10">
         <p className="font-script text-3xl text-gold">Made with love, for {HER_NAME}</p>
       </footer>
+
+      <MusicPlayer track={extras.music} />
     </main>
   );
 }
