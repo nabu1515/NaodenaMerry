@@ -63,7 +63,7 @@ export const DEFAULT_SECRET_NOTE: SecretNote = {
   signature: "All my love, always",
 };
 
-export const DEFAULT_GATE_PROMPT = "Before you enter, whisper the special name I call you…";
+export const DEFAULT_GATE_PROMPT = "Enter our Anniversary Day (DD/MM/YY in GC)";
 
 export const DEFAULT_REASONS = [
   "The way you laugh before you finish the joke.",
