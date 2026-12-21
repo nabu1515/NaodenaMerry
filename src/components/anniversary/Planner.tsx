@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format, parseISO } from "date-fns";
-import { CalendarHeart, Clock, Heart, MapPin, Utensils } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { CalendarHeart, Clock, Heart, Lock, MapPin, Utensils } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,6 @@ import {
 } from "@/lib/anniversary";
 import { submitPlan } from "@/lib/anniversary.functions";
 
-const STORAGE_KEY = "our-night-plan";
 const ANNIVERSARY_DAY = parseISO(ANNIVERSARY_ISO);
 
 function Step({ n, icon, title, children }: { n: number; icon: ReactNode; title: string; children: ReactNode }) {
@@ -67,7 +66,7 @@ function Choice({
   );
 }
 
-function Ticket({ plan, onChange }: { plan: PlanInput; onChange: () => void }) {
+function Ticket({ plan }: { plan: PlanInput }) {
   const rows = [
     { label: "Date", value: format(parseISO(plan.planDate), "EEEE, d MMMM yyyy") },
     { label: "Time", value: plan.planTime },
@@ -77,7 +76,7 @@ function Ticket({ plan, onChange }: { plan: PlanInput; onChange: () => void }) {
   return (
     <div className="animate-rise mx-auto max-w-xl overflow-hidden rounded-3xl border border-primary/50 bg-card shadow-luxe">
       <div className="bg-gold px-6 py-5 text-center text-primary-foreground">
-        <p className="text-[0.65rem] uppercase tracking-[0.42em]">Admit two</p>
+        <p className="text-[0.65rem] uppercase tracking-[0.42em]">Admit two · Sealed</p>
         <p className="font-script text-5xl leading-tight">It&apos;s a date</p>
       </div>
       <dl className="divide-y divide-border px-6">
@@ -87,22 +86,36 @@ function Ticket({ plan, onChange }: { plan: PlanInput; onChange: () => void }) {
             <dd className="font-display text-xl text-foreground">{row.value}</dd>
           </div>
         ))}
+        {plan.note !== "" && (
+          <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-4 py-4">
+            <dt className="eyebrow">Note</dt>
+            <dd className="font-display text-lg italic text-foreground/90">“{plan.note}”</dd>
+          </div>
+        )}
       </dl>
       <div className="border-t border-dashed border-primary/40 px-6 py-6 text-center">
         <Heart className="mx-auto size-6 fill-rose text-rose" />
         <p className="mt-3 font-display text-lg italic text-muted-foreground">
-          Your wish is on its way to me. Leave the rest to me, {""}
+          Your wish is saved &amp; on its way to me. Leave the rest to me,{" "}
           <span className="text-gold">mi reina</span>.
         </p>
-        <Button variant="link" className="mt-2" onClick={onChange}>
-          Change my choices
-        </Button>
+        <p className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-accent/30 px-3.5 py-1.5 text-[0.7rem] uppercase tracking-[0.22em] text-primary">
+          <Lock className="size-3" /> This page is now sealed just for us
+        </p>
       </div>
     </div>
   );
 }
 
-export function Planner() {
+export function Planner({
+  inviteKey,
+  unlockProof,
+  onSealed,
+}: {
+  inviteKey: string;
+  unlockProof: string;
+  onSealed: () => void;
+}) {
   const [date, setDate] = useState<Date | undefined>(ANNIVERSARY_DAY);
   const [time, setTime] = useState("");
   const [place, setPlace] = useState("");
@@ -110,37 +123,22 @@ export function Planner() {
   const [note, setNote] = useState("");
   const [sent, setSent] = useState<PlanInput | null>(null);
 
-  // Show her ticket again when she comes back on the same phone.
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (!saved) return;
-      const parsed = planSchema.safeParse(JSON.parse(saved));
-      if (parsed.success) setSent(parsed.data);
-    } catch {
-      // Nothing saved, or storage is unavailable.
-    }
-  }, []);
-
   const send = useServerFn(submitPlan);
   const mutation = useMutation({
-    mutationFn: (plan: PlanInput) => send({ data: plan }),
+    mutationFn: (plan: PlanInput) => send({ data: { ...plan, key: inviteKey, unlockProof } }),
     onSuccess: (result, plan) => {
       if (!result.ok) {
-        toast.error("That didn't send. Please try once more.");
+        toast.error(result.error ?? "That didn't send. Please try once more.");
         return;
       }
       setSent(plan);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
-      } catch {
-        // The ticket still shows for this visit.
-      }
+      onSealed();
+      toast.success("Your wish is saved and sealed!");
     },
     onError: () => toast.error("That didn't send. Please try once more."),
   });
 
-  if (sent) return <Ticket plan={sent} onChange={() => setSent(null)} />;
+  if (sent) return <Ticket plan={sent} />;
 
   const isPreset = (value: string, options: ReadonlyArray<{ label: string }>) =>
     options.some((option) => option.label === value);
@@ -253,8 +251,11 @@ export function Planner() {
         disabled={mutation.isPending}
         className="mx-auto h-14 rounded-full bg-gold px-10 text-xs uppercase tracking-[0.3em] text-primary-foreground animate-glow hover:opacity-90"
       >
-        {mutation.isPending ? "Sending…" : "Seal our date"}
+        {mutation.isPending ? "Sealing…" : "Seal our date"}
       </Button>
+      <p className="text-center text-xs text-muted-foreground">
+        Once you seal your date, your choices are saved and this invitation closes automatically.
+      </p>
     </div>
   );
 }
