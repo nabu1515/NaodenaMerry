@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import type { Photo, PhotoSet } from "@/lib/anniversary";
+import type { Photo, PhotoSet, SavedPlan } from "@/lib/anniversary";
 
 const BUCKET = "photos";
 
@@ -10,6 +10,63 @@ const BUCKET = "photos";
 export async function isAdmin(supabase: SupabaseClient<Database>, userId: string): Promise<boolean> {
   const { data, error } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
   return !error && data === true;
+}
+
+/** Verify a Supabase Auth Bearer JWT directly against Supabase Auth. */
+export async function authenticateSupabaseToken(
+  authHeader: string | null,
+): Promise<{ userId: string; email: string | undefined }> {
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    throw new Error("Unauthorized: Please sign in first.");
+  }
+  const token = authHeader.slice("Bearer ".length).trim();
+  if (!token) {
+    throw new Error("Unauthorized: Missing session token.");
+  }
+  const { data, error } = await supabaseAdmin.auth.getUser(token);
+  if (error || !data.user) {
+    throw new Error("Unauthorized: Your session expired. Please sign in again.");
+  }
+  return { userId: data.user.id, email: data.user.email };
+}
+
+/**
+ * Authorize only the configured single admin email (when ADMIN_EMAIL is set)
+ * or users explicitly granted the 'admin' role in public.user_roles.
+ */
+export async function isAdminUser(userId: string, email: string | undefined): Promise<boolean> {
+  const configuredEmail = process.env["ADMIN_EMAIL"]?.trim().toLowerCase();
+  if (configuredEmail) {
+    return Boolean(email && email.trim().toLowerCase() === configuredEmail);
+  }
+  const { data, error } = await supabaseAdmin
+    .from("user_roles")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("role", "admin")
+    .maybeSingle();
+  return !error && Boolean(data);
+}
+
+export async function loadDatePlans(): Promise<SavedPlan[]> {
+  const { data, error } = await supabaseAdmin
+    .from("date_plans")
+    .select("id, plan_date, plan_time, place, food, note, created_at")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) {
+    console.error("Could not load date plans", error);
+    throw new Error("Could not load her choices.");
+  }
+  return data.map((row) => ({
+    id: row.id,
+    planDate: row.plan_date,
+    planTime: row.plan_time,
+    place: row.place,
+    food: row.food,
+    note: row.note ?? "",
+    createdAt: row.created_at,
+  }));
 }
 
 export async function loadPhotos(): Promise<PhotoSet> {
@@ -33,7 +90,9 @@ export async function loadPhotos(): Promise<PhotoSet> {
     return empty;
   }
   // The server may reach storage on an internal address; the browser needs the public one.
-  const publicBase = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").replace(/\/+$/, "");
+  const publicBase = String(
+    import.meta.env["VITE_SUPABASE_URL"] ?? process.env["SUPABASE_URL"] ?? "",
+  ).replace(/\/+$/, "");
   const urlByPath = new Map<string, string>();
   for (const item of signed) {
     if (!item.path || !item.signedUrl) continue;
