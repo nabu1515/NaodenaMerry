@@ -61,16 +61,17 @@ function draw(canvas: HTMLCanvasElement, text: string) {
   }
 }
 
-export function HeartQrCard() {
+export function HeartQrCard({ inviteToken }: { inviteToken?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [link, setLink] = useState("");
   const [isPrivateAddress, setIsPrivateAddress] = useState(false);
 
   useEffect(() => {
     const { origin, hostname } = window.location;
-    setLink(`${origin}/`);
+    const url = inviteToken ? `${origin}/?key=${encodeURIComponent(inviteToken)}` : `${origin}/`;
+    setLink(url);
     setIsPrivateAddress(hostname === "localhost" || hostname.includes("preview") || hostname.includes("sandbox"));
-  }, []);
+  }, [inviteToken]);
 
   useEffect(() => {
     if (canvasRef.current && link.trim() !== "") draw(canvasRef.current, link.trim());
@@ -108,7 +109,7 @@ export function HeartQrCard() {
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(link.trim());
-      toast.success("Link copied.");
+      toast.success("Private QR link copied.");
     } catch {
       toast.error("Copying isn't allowed here.");
     }
@@ -126,7 +127,7 @@ export function HeartQrCard() {
       />
       <div className="min-w-0 space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="qr-link">The address the code opens</Label>
+          <Label htmlFor="qr-link">Private QR address (only this link opens her page)</Label>
           <Input
             id="qr-link"
             value={link}
@@ -153,7 +154,7 @@ export function HeartQrCard() {
           </Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          Print it on a card or a gift tag. Scan it yourself once before you give it to her.
+          Print it on a card or a gift tag. Anyone without this exact QR link sees only a private lock screen.
         </p>
       </div>
     </div>
