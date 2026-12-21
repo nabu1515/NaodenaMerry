@@ -11,6 +11,7 @@ import {
   LockOpen,
   LogOut,
   Music,
+  Plus,
   RefreshCw,
   Save,
   ShieldCheck,
@@ -38,6 +39,7 @@ import {
   getAdminData,
   regenerateQrLink,
   updateAccessGate,
+  updateReasons,
   updateSecretNote,
   uploadMusic,
   uploadPhoto,
@@ -279,6 +281,7 @@ function Dashboard({
   const saveTrack = useServerFn(uploadMusic);
   const removeTrack = useServerFn(deleteMusic);
   const saveNote = useServerFn(updateSecretNote);
+  const saveReasonsList = useServerFn(updateReasons);
   const saveGate = useServerFn(updateAccessGate);
   const rotateQr = useServerFn(regenerateQrLink);
 
@@ -290,6 +293,7 @@ function Dashboard({
   const [noteTitle, setNoteTitle] = useState("");
   const [noteMessage, setNoteMessage] = useState("");
   const [noteSignature, setNoteSignature] = useState("");
+  const [reasonsList, setReasonsList] = useState<string[]>([]);
   const [gateOpen, setGateOpen] = useState(true);
   const [gateRequireQr, setGateRequireQr] = useState(true);
   const [gatePasscode, setGatePasscode] = useState("");
@@ -308,6 +312,7 @@ function Dashboard({
       setNoteTitle(admin.data.secretNote.title);
       setNoteMessage(admin.data.secretNote.message);
       setNoteSignature(admin.data.secretNote.signature);
+      setReasonsList(admin.data.reasons);
       setSongTitle(admin.data.music?.title ?? "");
       if (admin.data.accessGate) {
         setGateOpen(admin.data.accessGate.isOpen);
@@ -419,6 +424,19 @@ function Dashboard({
       else toast.error("Could not regenerate QR link.");
     },
     onError: () => toast.error("Could not regenerate QR link."),
+    onSettled: refresh,
+  });
+
+  const reasonsSaveMutation = useMutation({
+    mutationFn: () =>
+      saveReasonsList({
+        data: reasonsList.map((item) => item.trim()).filter((item) => item.length > 0),
+      }),
+    onSuccess: (res) => {
+      if (res.ok) toast.success("Reasons saved!");
+      else toast.error("Could not save reasons.");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save reasons."),
     onSettled: refresh,
   });
 
@@ -739,6 +757,63 @@ function Dashboard({
           <Button type="submit" className="rounded-full" disabled={noteSaveMutation.isPending}>
             <Save /> {noteSaveMutation.isPending ? "Saving…" : "Save secret note"}
           </Button>
+        </form>
+      </Panel>
+
+      <Panel
+        title={`Tap-to-reveal reasons (${reasonsList.length} of 12)`}
+        hint="Edit any of the heart cards she taps to reveal, or add/remove cards anytime."
+      >
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            reasonsSaveMutation.mutate();
+          }}
+        >
+          {reasonsList.map((item, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <span className="w-7 shrink-0 text-center font-display text-lg text-primary">
+                {String(idx + 1).padStart(2, "0")}
+              </span>
+              <Input
+                required
+                maxLength={240}
+                placeholder={`Reason ${idx + 1}`}
+                value={item}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setReasonsList((prev) => prev.map((r, i) => (i === idx ? value : r)));
+                }}
+              />
+              {reasonsList.length > 1 && (
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Remove reason ${idx + 1}`}
+                  onClick={() => setReasonsList((prev) => prev.filter((_, i) => i !== idx))}
+                >
+                  <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
+                </Button>
+              )}
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <Button type="submit" className="rounded-full" disabled={reasonsSaveMutation.isPending}>
+              <Save /> {reasonsSaveMutation.isPending ? "Saving…" : "Save reasons"}
+            </Button>
+            {reasonsList.length < 12 && (
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => setReasonsList((prev) => [...prev, ""])}
+              >
+                <Plus /> Add reason
+              </Button>
+            )}
+          </div>
         </form>
       </Panel>
 
