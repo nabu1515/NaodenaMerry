@@ -27,18 +27,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getAdminAuthClient, hasAdminAuthConfig } from "@/lib/admin-auth";
 import {
+  DEFAULT_MAX_OPENS,
   HER_NAME,
   MAX_GALLERY_PHOTOS,
   MAX_MUSIC_SIZE_BYTES,
   canAddGalleryPhoto,
   type Photo,
+  type PlannerOption,
 } from "@/lib/anniversary";
 import {
   deleteMusic,
   deletePhoto,
   getAdminData,
   regenerateQrLink,
+  savePhotoCaption,
   updateAccessGate,
+  updatePlannerOptions,
   updateReasons,
   updateSecretNote,
   uploadMusic,
@@ -282,6 +286,8 @@ function Dashboard({
   const removeTrack = useServerFn(deleteMusic);
   const saveNote = useServerFn(updateSecretNote);
   const saveReasonsList = useServerFn(updateReasons);
+  const saveOptions = useServerFn(updatePlannerOptions);
+  const saveCaption = useServerFn(savePhotoCaption);
   const saveGate = useServerFn(updateAccessGate);
   const rotateQr = useServerFn(regenerateQrLink);
 
@@ -294,10 +300,14 @@ function Dashboard({
   const [noteMessage, setNoteMessage] = useState("");
   const [noteSignature, setNoteSignature] = useState("");
   const [reasonsList, setReasonsList] = useState<string[]>([]);
+  const [placeOptions, setPlaceOptions] = useState<PlannerOption[]>([]);
+  const [foodOptions, setFoodOptions] = useState<PlannerOption[]>([]);
+  const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({});
   const [gateOpen, setGateOpen] = useState(true);
   const [gateRequireQr, setGateRequireQr] = useState(true);
   const [gatePasscode, setGatePasscode] = useState("");
   const [gatePrompt, setGatePrompt] = useState("");
+  const [gateMaxOpens, setGateMaxOpens] = useState(DEFAULT_MAX_OPENS);
   const [showPasscode, setShowPasscode] = useState(false);
   const [synced, setSynced] = useState(false);
 
@@ -313,12 +323,19 @@ function Dashboard({
       setNoteMessage(admin.data.secretNote.message);
       setNoteSignature(admin.data.secretNote.signature);
       setReasonsList(admin.data.reasons);
+      setPlaceOptions(admin.data.plannerOptions.places);
+      setFoodOptions(admin.data.plannerOptions.foods);
+      const drafts: Record<string, string> = {};
+      if (admin.data.photos.hero) drafts[admin.data.photos.hero.id] = admin.data.photos.hero.caption ?? "";
+      for (const p of admin.data.photos.gallery) drafts[p.id] = p.caption ?? "";
+      setCaptionDrafts(drafts);
       setSongTitle(admin.data.music?.title ?? "");
       if (admin.data.accessGate) {
         setGateOpen(admin.data.accessGate.isOpen);
         setGateRequireQr(admin.data.accessGate.requireQr);
         setGatePasscode(admin.data.accessGate.passcode);
         setGatePrompt(admin.data.accessGate.promptText);
+        setGateMaxOpens(admin.data.accessGate.maxOpens);
       }
       setSynced(true);
     }
@@ -393,13 +410,15 @@ function Dashboard({
   });
 
   const gateSaveMutation = useMutation({
-    mutationFn: (overrides?: { isOpen?: boolean }) =>
+    mutationFn: (overrides?: { isOpen?: boolean; resetOpenCount?: boolean }) =>
       saveGate({
         data: {
           isOpen: overrides?.isOpen ?? gateOpen,
           requireQr: gateRequireQr,
           passcode: gatePasscode.trim(),
           promptText: gatePrompt.trim(),
+          maxOpens: Math.min(20, Math.max(1, Number(gateMaxOpens) || DEFAULT_MAX_OPENS)),
+          resetOpenCount: overrides?.resetOpenCount,
         },
       }),
     onSuccess: (res) => {
@@ -408,12 +427,43 @@ function Dashboard({
         setGateRequireQr(res.accessGate.requireQr);
         setGatePasscode(res.accessGate.passcode);
         setGatePrompt(res.accessGate.promptText);
+        setGateMaxOpens(res.accessGate.maxOpens);
         toast.success(res.accessGate.isOpen ? "Saved — site is OPEN for her!" : "Saved — site is SEALED.");
       } else {
         toast.error("Could not update access settings.");
       }
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update access settings."),
+    onSettled: refresh,
+  });
+
+  const optionsSaveMutation = useMutation({
+    mutationFn: () =>
+      saveOptions({
+        data: {
+          places: placeOptions
+            .map((p) => ({ label: p.label.trim(), hint: p.hint.trim() }))
+            .filter((p) => p.label.length > 0),
+          foods: foodOptions
+            .map((f) => ({ label: f.label.trim(), hint: f.hint.trim() }))
+            .filter((f) => f.label.length > 0),
+        },
+      }),
+    onSuccess: (res) => {
+      if (res.ok) toast.success("Date places & food options saved!");
+      else toast.error("Could not save options.");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save options."),
+    onSettled: refresh,
+  });
+
+  const captionSaveMutation = useMutation({
+    mutationFn: ({ id, caption }: { id: string; caption: string }) => saveCaption({ data: { id, caption } }),
+    onSuccess: (res) => {
+      if (res.ok) toast.success("Photo description saved!");
+      else toast.error("Could not save photo description.");
+    },
+    onError: () => toast.error("Could not save photo description."),
     onSettled: refresh,
   });
 
@@ -529,17 +579,20 @@ function Dashboard({
                 </span>
                 <div>
                   <p className="font-display text-xl text-foreground">
-                    {accessGate.isOpen
+                    {accessGate.isOpen && accessGate.openCount < accessGate.maxOpens
                       ? "Site is OPEN for her QR code"
                       : accessGate.closedReason === "responded"
                         ? "SEALED after she responded"
-                        : "Site is CLOSED"}
+                        : accessGate.openCount >= accessGate.maxOpens
+                          ? `Key limit reached (${accessGate.openCount}/${accessGate.maxOpens} opens)`
+                          : "Site is CLOSED"}
                   </p>
-                  {accessGate.closedAt && !accessGate.isOpen && (
-                    <p className="text-xs text-muted-foreground">
-                      Sealed {format(parseISO(accessGate.closedAt), "d MMM yyyy, h:mm a")}
-                    </p>
-                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Opens used: {accessGate.openCount} of {accessGate.maxOpens}
+                    {accessGate.closedAt && !accessGate.isOpen
+                      ? ` · Sealed ${format(parseISO(accessGate.closedAt), "d MMM yyyy, h:mm a")}`
+                      : ""}
+                  </p>
                 </div>
               </div>
 
@@ -617,6 +670,30 @@ function Dashboard({
                   value={gatePrompt}
                   onChange={(event) => setGatePrompt(event.target.value)}
                 />
+              </div>
+
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="w-36 space-y-1.5">
+                  <Label htmlFor="gate-max-opens">Max opens per key</Label>
+                  <Input
+                    id="gate-max-opens"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={gateMaxOpens}
+                    onChange={(event) => setGateMaxOpens(Number(event.target.value))}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={gateSaveMutation.isPending || accessGate.openCount === 0}
+                  onClick={() => gateSaveMutation.mutate({ isOpen: true, resetOpenCount: true })}
+                >
+                  <RefreshCw className="size-3.5" /> Reset open count
+                </Button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
