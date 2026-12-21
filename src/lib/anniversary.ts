@@ -4,6 +4,7 @@ export const HER_NAME = "Mi Reina";
 /** The anniversary day, local time. */
 export const ANNIVERSARY_ISO = "2027-01-06";
 export const MAX_GALLERY_PHOTOS = 10;
+export const MAX_MUSIC_SIZE_BYTES = 15 * 1024 * 1024;
 
 export const TIME_OPTIONS = ["6:00 PM", "7:00 PM", "8:00 PM", "9:00 PM"] as const;
 
@@ -30,6 +31,20 @@ export const planSchema = z.object({
 });
 export type PlanInput = z.infer<typeof planSchema>;
 
+export const secretNoteSchema = z.object({
+  title: z.string().trim().min(1, "Add a title").max(100),
+  message: z.string().trim().min(1, "Write your secret note").max(1000),
+  signature: z.string().trim().max(80),
+});
+export type SecretNote = z.infer<typeof secretNoteSchema>;
+
+export const DEFAULT_SECRET_NOTE: SecretNote = {
+  title: "One more little secret",
+  message:
+    "Close your eyes for a second and remember our very first smile together. If I could choose a thousand lifetimes, I would find you in every single one of them — and fall in love with you all over again.",
+  signature: "All my love, always",
+};
+
 /** The gallery holds at most 10 photos; the opening picture is counted separately. */
 export function canAddGalleryPhoto(currentCount: number): boolean {
   return currentCount < MAX_GALLERY_PHOTOS;
@@ -37,6 +52,8 @@ export function canAddGalleryPhoto(currentCount: number): boolean {
 
 export type Photo = { id: string; url: string };
 export type PhotoSet = { hero: Photo | null; gallery: Photo[] };
+export type MusicTrack = { url: string; title: string; fileName: string; storagePath: string };
+export type SiteExtras = { music: MusicTrack | null; secretNote: SecretNote };
 export type SavedPlan = {
   id: string;
   planDate: string;
