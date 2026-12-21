@@ -216,12 +216,18 @@ function Index() {
           </span>
           <p className="eyebrow mt-6">Sealed</p>
           <h1 className="mt-2 font-display text-4xl text-foreground">
-            {gate.reason === "responded" ? "Already opened & saved" : "Closed for now"}
+            {gate.reason === "responded"
+              ? "Already opened & saved"
+              : gate.reason === "limit_reached"
+                ? "Key limit reached"
+                : "Closed for now"}
           </h1>
           <p className="mt-3 font-display text-lg italic leading-relaxed text-muted-foreground">
             {gate.reason === "responded"
               ? "This surprise has already been opened and her wishes are safely sealed just for us."
-              : "This private invitation is currently closed."}
+              : gate.reason === "limit_reached"
+                ? "This private key has already been opened all allowed times and is now sealed."
+                : "This private invitation is currently closed."}
           </p>
         </GateShell>
       );
@@ -265,7 +271,7 @@ function Index() {
     );
   }
 
-  const { photos, music, secretNote, reasons } = unlocked;
+  const { photos, music, secretNote, reasons, plannerOptions } = unlocked;
 
   return (
     <main className="bg-velvet animate-rise">
@@ -377,7 +383,12 @@ function Index() {
         <p className="mx-auto -mt-4 mb-10 max-w-xl text-center text-muted-foreground">
           Choose the day, the time, the place and the food. I&apos;ll take care of everything else.
         </p>
-        <Planner inviteKey={inviteKey} unlockProof={unlockProof} onSealed={handleSealed} />
+        <Planner
+          inviteKey={inviteKey}
+          unlockProof={unlockProof}
+          options={plannerOptions}
+          onSealed={handleSealed}
+        />
       </Section>
 
       <footer className="border-t border-border px-6 py-10 pb-24 text-center sm:pb-10">
