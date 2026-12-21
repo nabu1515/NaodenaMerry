@@ -11,11 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ANNIVERSARY_ISO,
-  FOOD_OPTIONS,
-  PLACE_OPTIONS,
+  DEFAULT_PLANNER_OPTIONS,
   TIME_OPTIONS,
   planSchema,
   type PlanInput,
+  type PlannerOptions,
 } from "@/lib/anniversary";
 import { submitPlan } from "@/lib/anniversary.functions";
 
@@ -110,12 +110,16 @@ function Ticket({ plan }: { plan: PlanInput }) {
 export function Planner({
   inviteKey,
   unlockProof,
+  options,
   onSealed,
 }: {
   inviteKey: string;
   unlockProof: string;
+  options?: PlannerOptions;
   onSealed: () => void;
 }) {
+  const placeOptions = options?.places && options.places.length > 0 ? options.places : DEFAULT_PLANNER_OPTIONS.places;
+  const foodOptions = options?.foods && options.foods.length > 0 ? options.foods : DEFAULT_PLANNER_OPTIONS.foods;
   const [date, setDate] = useState<Date | undefined>(ANNIVERSARY_DAY);
   const [time, setTime] = useState("");
   const [place, setPlace] = useState("");
@@ -195,7 +199,7 @@ export function Planner({
 
       <Step n={3} icon={<MapPin className="size-5" />} title="Choose the place">
         <div className="grid gap-3 sm:grid-cols-2">
-          {PLACE_OPTIONS.map((option) => (
+          {placeOptions.map((option) => (
             <Choice
               key={option.label}
               label={option.label}
@@ -209,7 +213,7 @@ export function Planner({
           aria-label="Another place"
           placeholder="Or name a place you love"
           className="mt-3 h-11 bg-background/40"
-          value={isPreset(place, PLACE_OPTIONS) ? "" : place}
+          value={isPreset(place, placeOptions) ? "" : place}
           onChange={(event) => setPlace(event.target.value)}
           maxLength={120}
         />
@@ -217,7 +221,7 @@ export function Planner({
 
       <Step n={4} icon={<Utensils className="size-5" />} title="Choose the food">
         <div className="grid gap-3 sm:grid-cols-2">
-          {FOOD_OPTIONS.map((option) => (
+          {foodOptions.map((option) => (
             <Choice
               key={option.label}
               label={option.label}
@@ -231,7 +235,7 @@ export function Planner({
           aria-label="Another food"
           placeholder="Or tell me what you're craving"
           className="mt-3 h-11 bg-background/40"
-          value={isPreset(food, FOOD_OPTIONS) ? "" : food}
+          value={isPreset(food, foodOptions) ? "" : food}
           onChange={(event) => setFood(event.target.value)}
           maxLength={120}
         />
