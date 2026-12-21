@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format, parseISO } from "date-fns";
-import { CalendarHeart, Clock, Heart, Lock, MapPin, Utensils } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { CalendarHeart, Clock, Heart, Lock, MapPin, Send, Sparkles, Utensils } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -107,6 +107,25 @@ function Ticket({ plan }: { plan: PlanInput }) {
   );
 }
 
+function FlyingPost() {
+  return (
+    <div className="mx-auto flex min-h-80 max-w-md flex-col items-center justify-center overflow-hidden rounded-3xl border border-primary/40 bg-card/75 px-6 py-12 text-center shadow-luxe backdrop-blur-sm">
+      <div className="relative flex h-28 w-full items-center justify-center">
+        <div className="animate-fly-post relative flex size-24 items-center justify-center rounded-2xl border border-primary/50 bg-gold text-primary-foreground shadow-lg">
+          <Send className="size-10 -translate-x-0.5 translate-y-0.5" />
+          <Heart className="absolute -right-2 -top-2 size-6 fill-rose text-rose" />
+        </div>
+        <Sparkles aria-hidden className="absolute left-1/3 top-4 size-4 animate-pulse text-primary" />
+        <Sparkles aria-hidden className="absolute right-1/4 bottom-4 size-5 animate-pulse text-primary/80" />
+      </div>
+      <p className="eyebrow mt-4">Sending your letter</p>
+      <p className="mt-2 font-display text-2xl italic text-foreground">
+        Your wishes are flying straight to Naod…
+      </p>
+    </div>
+  );
+}
+
 export function Planner({
   inviteKey,
   unlockProof,
@@ -126,6 +145,14 @@ export function Planner({
   const [food, setFood] = useState("");
   const [note, setNote] = useState("");
   const [sent, setSent] = useState<PlanInput | null>(null);
+  const [isFlying, setIsFlying] = useState(false);
+  const flyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flyTimerRef.current !== null) window.clearTimeout(flyTimerRef.current);
+    };
+  }, []);
 
   const send = useServerFn(submitPlan);
   const mutation = useMutation({
@@ -135,13 +162,18 @@ export function Planner({
         toast.error(result.error ?? "That didn't send. Please try once more.");
         return;
       }
-      setSent(plan);
+      setIsFlying(true);
       onSealed();
-      toast.success("Your wish is saved and sealed!");
+      flyTimerRef.current = window.setTimeout(() => {
+        setIsFlying(false);
+        setSent(plan);
+        toast.success("Your wish is saved and sealed!");
+      }, 2150);
     },
     onError: () => toast.error("That didn't send. Please try once more."),
   });
 
+  if (isFlying) return <FlyingPost />;
   if (sent) return <Ticket plan={sent} />;
 
   const isPreset = (value: string, options: ReadonlyArray<{ label: string }>) =>
