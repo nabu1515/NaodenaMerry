@@ -2,19 +2,45 @@ import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 
-import { canAddGalleryPhoto, planSchema, type PhotoSet, type SavedPlan } from "@/lib/anniversary";
+import {
+  DEFAULT_SECRET_NOTE,
+  MAX_MUSIC_SIZE_BYTES,
+  canAddGalleryPhoto,
+  planSchema,
+  secretNoteSchema,
+  type MusicTrack,
+  type PhotoSet,
+  type SavedPlan,
+  type SecretNote,
+  type SiteExtras,
+} from "@/lib/anniversary";
 
 import {
   authenticateSupabaseToken,
   insertPlan,
   isAdminUser,
   loadDatePlans,
+  loadMusic,
   loadPhotos,
+  loadSecretNote,
   photoRowById,
   photoRows,
+  removeMusic,
   removePhotoRows,
+  saveSecretNote,
+  storeMusic,
   storePhoto,
 } from "./admin.server";
+
+const ALLOWED_AUDIO_EXTENSIONS = new Set(["mp3", "m4a", "wav", "ogg", "webm", "aac"]);
+const AUDIO_MIME_BY_EXT: Record<string, string> = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  webm: "audio/webm",
+  aac: "audio/aac",
+};
 
 const requireSupabaseUser = createMiddleware({ type: "function" }).server(async ({ next }) => {
   const request = getRequest();
@@ -37,6 +63,17 @@ export const getPhotos = createServerFn({ method: "GET" }).handler(async (): Pro
   }
 });
 
+/** Public: background music and the secret envelope note. */
+export const getSiteExtras = createServerFn({ method: "GET" }).handler(async (): Promise<SiteExtras> => {
+  try {
+    const [music, secretNote] = await Promise.all([loadMusic(), loadSecretNote()]);
+    return { music, secretNote };
+  } catch (error) {
+    console.error("Could not load site extras", error);
+    return { music: null, secretNote: DEFAULT_SECRET_NOTE };
+  }
+});
+
 /** Public: she sends her choices for the night. Nothing is returned to her browser. */
 export const submitPlan = createServerFn({ method: "POST" })
   .inputValidator((d) => planSchema.parse(d))
@@ -51,16 +88,33 @@ export const submitPlan = createServerFn({ method: "POST" })
     return { ok };
   });
 
-export type AdminData = { isAdmin: boolean; plans: SavedPlan[]; photos: PhotoSet };
+export type AdminData = {
+  isAdmin: boolean;
+  plans: SavedPlan[];
+  photos: PhotoSet;
+  music: MusicTrack | null;
+  secretNote: SecretNote;
+};
 
-/** Owner only: her choices and the photos. */
+/** Owner only: her choices, photos, background music, and secret note. */
 export const getAdminData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseUser])
   .handler(async ({ context }): Promise<AdminData> => {
-    const none: AdminData = { isAdmin: false, plans: [], photos: { hero: null, gallery: [] } };
+    const none: AdminData = {
+      isAdmin: false,
+      plans: [],
+      photos: { hero: null, gallery: [] },
+      music: null,
+      secretNote: DEFAULT_SECRET_NOTE,
+    };
     if (!(await isAdminUser(context.userId, context.userEmail))) return none;
-    const [plans, photos] = await Promise.all([loadDatePlans(), loadPhotos()]);
-    return { isAdmin: true, plans, photos };
+    const [plans, photos, music, secretNote] = await Promise.all([
+      loadDatePlans(),
+      loadPhotos(),
+      loadMusic(),
+      loadSecretNote(),
+    ]);
+    return { isAdmin: true, plans, photos, music, secretNote };
   });
 
 type UploadResult = { ok: true } | { ok: false; error: string };
@@ -102,4 +156,51 @@ export const deletePhoto = createServerFn({ method: "POST" })
     const row = await photoRowById(data.id);
     if (row) await removePhotoRows([row]);
     return { ok: true };
+  });
+
+/** Owner only: upload or replace the background song (MP3/M4A/WAV/OGG/WebM/AAC up to 15 MB). */
+export const uploadMusic = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .inputValidator((d) => {
+    if (!(d instanceof FormData)) throw new Error("Expected an audio upload.");
+    const file = d.get("file");
+    if (!(file instanceof File)) throw new Error("Expected an audio upload.");
+    if (file.size > MAX_MUSIC_SIZE_BYTES) {
+      throw new Error("That song is too large (max 15 MB).");
+    }
+    const rawExt = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const ext = ALLOWED_AUDIO_EXTENSIONS.has(rawExt) ? rawExt : "";
+    const hasAudioMime = file.type.startsWith("audio/");
+    if (!ext && !hasAudioMime) {
+      throw new Error("Only MP3, M4A, WAV, OGG, AAC or WebM audio files work here.");
+    }
+    const finalExt = ext || "mp3";
+    const contentType = AUDIO_MIME_BY_EXT[finalExt] ?? "audio/mpeg";
+    const title = String(d.get("title") ?? "").trim().slice(0, 80);
+    return { file, title, contentType, ext: finalExt };
+  })
+  .handler(async ({ data, context }): Promise<UploadResult> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) {
+      return { ok: false, error: "Only the owner can change the music." };
+    }
+    const error = await storeMusic(data.file, data.title, data.contentType, data.ext);
+    if (error) return { ok: false, error };
+    return { ok: true };
+  });
+
+export const deleteMusic = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .handler(async ({ context }): Promise<{ ok: boolean }> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
+    await removeMusic();
+    return { ok: true };
+  });
+
+export const updateSecretNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .inputValidator((d) => secretNoteSchema.parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
+    const ok = await saveSecretNote(data);
+    return { ok };
   });
