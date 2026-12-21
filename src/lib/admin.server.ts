@@ -3,7 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import {
+  DEFAULT_GATE_PROMPT,
   DEFAULT_SECRET_NOTE,
+  HER_NAME,
+  type AccessGateAdmin,
+  type AccessGateUpdate,
+  type GateStatus,
   type MusicTrack,
   type Photo,
   type PhotoSet,
@@ -15,6 +20,7 @@ const PHOTOS_BUCKET = "photos";
 const MUSIC_BUCKET = "music";
 const MUSIC_SETTING_KEY = "background_music";
 const SECRET_NOTE_KEY = "secret_note";
+const ACCESS_GATE_KEY = "access_gate";
 const LEGACY_LOVABLE_REF = "hvznkoezpmzbybqmytgi";
 
 type SettingsRow = { key: string; value: unknown };
@@ -50,6 +56,35 @@ function normalizeSignedUrl(signedUrl: string): string {
   const publicBase = rawBase.replace(/\/+$/, "");
   const parsed = new URL(signedUrl);
   return publicBase ? publicBase + parsed.pathname + parsed.search : signedUrl;
+}
+
+function randomToken(bytes = 12): string {
+  const arr = new Uint8Array(bytes);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function normalizePasscode(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const encoded = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function makeUnlockProof(gate: AccessGateAdmin): Promise<string> {
+  return sha256Hex(`${gate.inviteToken}:${normalizePasscode(gate.passcode)}:naodena-unlocked`);
 }
 
 /** Checked with the caller's own client, never the admin one. */
@@ -92,6 +127,158 @@ export async function isAdminUser(userId: string, email: string | undefined): Pr
     .eq("role", "admin")
     .maybeSingle();
   return !error && Boolean(data);
+}
+
+export async function loadAccessGate(): Promise<AccessGateAdmin> {
+  const { data } = await settingsTable().select("key, value").eq("key", ACCESS_GATE_KEY).maybeSingle();
+  const val = data?.value && typeof data.value === "object" ? (data.value as Record<string, unknown>) : null;
+
+  if (val && typeof val["inviteToken"] === "string" && val["inviteToken"].trim() !== "") {
+    const rawReason = val["closedReason"];
+    const closedReason: "responded" | "manual" | null =
+      rawReason === "responded" || rawReason === "manual" ? rawReason : null;
+    return {
+      isOpen: val["isOpen"] !== false,
+      requireQr: val["requireQr"] !== false,
+      inviteToken: val["inviteToken"].trim(),
+      passcode: typeof val["passcode"] === "string" && val["passcode"].trim() ? val["passcode"].trim() : HER_NAME,
+      promptText:
+        typeof val["promptText"] === "string" && val["promptText"].trim()
+          ? val["promptText"].trim()
+          : DEFAULT_GATE_PROMPT,
+      closedReason,
+      closedAt: typeof val["closedAt"] === "string" ? val["closedAt"] : null,
+    };
+  }
+
+  const created: AccessGateAdmin = {
+    isOpen: true,
+    requireQr: true,
+    inviteToken: randomToken(12),
+    passcode: HER_NAME,
+    promptText: DEFAULT_GATE_PROMPT,
+    closedReason: null,
+    closedAt: null,
+  };
+  await settingsTable().upsert(
+    {
+      key: ACCESS_GATE_KEY,
+      value: created as unknown as Record<string, unknown>,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  return created;
+}
+
+export async function saveAccessGate(update: AccessGateUpdate): Promise<AccessGateAdmin> {
+  const current = await loadAccessGate();
+  const next: AccessGateAdmin = {
+    ...current,
+    isOpen: update.isOpen,
+    requireQr: update.requireQr,
+    passcode: update.passcode.trim(),
+    promptText: update.promptText.trim(),
+    closedReason: update.isOpen ? null : current.closedReason ?? "manual",
+    closedAt: update.isOpen ? null : current.closedAt ?? new Date().toISOString(),
+  };
+  const { error } = await settingsTable().upsert(
+    {
+      key: ACCESS_GATE_KEY,
+      value: next as unknown as Record<string, unknown>,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  if (error) throw new Error("Could not update access settings.");
+  return next;
+}
+
+export async function rotateInviteToken(): Promise<AccessGateAdmin> {
+  const current = await loadAccessGate();
+  const next: AccessGateAdmin = {
+    ...current,
+    inviteToken: randomToken(12),
+  };
+  const { error } = await settingsTable().upsert(
+    {
+      key: ACCESS_GATE_KEY,
+      value: next as unknown as Record<string, unknown>,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  if (error) throw new Error("Could not regenerate QR link.");
+  return next;
+}
+
+export async function sealSiteAfterResponse(): Promise<void> {
+  const current = await loadAccessGate();
+  const next: AccessGateAdmin = {
+    ...current,
+    isOpen: false,
+    closedReason: "responded",
+    closedAt: new Date().toISOString(),
+  };
+  await settingsTable().upsert(
+    {
+      key: ACCESS_GATE_KEY,
+      value: next as unknown as Record<string, unknown>,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+}
+
+export async function checkGateStatus(key: string): Promise<GateStatus> {
+  const gate = await loadAccessGate();
+  if (gate.requireQr && !safeEqual(key.trim(), gate.inviteToken)) {
+    return { status: "qr_required" };
+  }
+  if (!gate.isOpen) {
+    return { status: "closed", reason: gate.closedReason ?? "manual" };
+  }
+  return { status: "locked", promptText: gate.promptText };
+}
+
+export async function verifyUnlockRequest(params: {
+  key: string;
+  specialName?: string;
+  unlockProof?: string;
+}): Promise<
+  | { ok: true; unlockProof: string }
+  | { ok: false; status: "qr_required" | "closed" | "wrong_name"; error: string }
+> {
+  const gate = await loadAccessGate();
+  if (gate.requireQr && !safeEqual(params.key.trim(), gate.inviteToken)) {
+    return { ok: false, status: "qr_required", error: "Please scan the heart QR code to open this page." };
+  }
+  if (!gate.isOpen) {
+    return {
+      ok: false,
+      status: "closed",
+      error:
+        gate.closedReason === "responded"
+          ? "This surprise has already been opened and sealed."
+          : "This private surprise is closed right now.",
+    };
+  }
+
+  const expectedProof = await makeUnlockProof(gate);
+
+  if (params.unlockProof && safeEqual(params.unlockProof.trim(), expectedProof)) {
+    return { ok: true, unlockProof: expectedProof };
+  }
+
+  if (typeof params.specialName === "string") {
+    const submittedHash = await sha256Hex(normalizePasscode(params.specialName));
+    const expectedHash = await sha256Hex(normalizePasscode(gate.passcode));
+    if (safeEqual(submittedHash, expectedHash)) {
+      return { ok: true, unlockProof: expectedProof };
+    }
+  }
+
+  return { ok: false, status: "wrong_name", error: "That's not quite the special name, my love. Try again." };
 }
 
 export async function loadDatePlans(): Promise<SavedPlan[]> {
