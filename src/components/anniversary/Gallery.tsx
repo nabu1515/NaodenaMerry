@@ -34,6 +34,11 @@ export function Gallery({ photos }: { photos: Photo[] }) {
 
   useEffect(() => {
     if (!hasLightbox || activeIndex === null) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setActiveIndex(null);
       if (event.key === "ArrowRight")
@@ -42,7 +47,11 @@ export function Gallery({ photos }: { photos: Photo[] }) {
         setActiveIndex((prev) => (prev === null ? 0 : (prev - 1 + displayPhotos.length) % displayPhotos.length));
     };
     window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+      window.removeEventListener("keydown", handleKey);
+    };
   }, [hasLightbox, activeIndex, displayPhotos.length]);
 
   const showPrev = () =>
@@ -101,11 +110,11 @@ export function Gallery({ photos }: { photos: Photo[] }) {
           role="dialog"
           aria-modal="true"
           aria-label="Memory viewer"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-ink/95 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex h-dvh w-screen items-center justify-center overflow-hidden overscroll-none bg-ink p-3 sm:p-6"
           onClick={() => setActiveIndex(null)}
         >
-          {/* Top bar with clear Back button */}
-          <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-4 sm:p-6">
+          {/* Floating top Back button + counter */}
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between p-3 sm:p-5">
             <button
               type="button"
               onClick={(event) => {
@@ -113,11 +122,11 @@ export function Gallery({ photos }: { photos: Photo[] }) {
                 setActiveIndex(null);
               }}
               aria-label="Back to gallery"
-              className="inline-flex h-10 items-center gap-2 rounded-full border border-primary/35 bg-card/85 px-4 text-xs font-medium uppercase tracking-[0.22em] text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-primary/40 bg-card/90 px-4 text-xs font-medium uppercase tracking-[0.22em] text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary"
             >
               <ArrowLeft className="size-4" /> Back
             </button>
-            <p className="eyebrow">
+            <p className="eyebrow rounded-full bg-ink/70 px-3 py-1 backdrop-blur-sm">
               {activeIndex + 1} / {displayPhotos.length}
             </p>
           </div>
@@ -131,7 +140,7 @@ export function Gallery({ photos }: { photos: Photo[] }) {
                   showPrev();
                 }}
                 aria-label="Previous photo"
-                className="absolute left-3 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card/80 text-foreground transition-colors hover:border-primary hover:text-primary sm:left-6"
+                className="absolute left-2 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card/85 text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary sm:left-5 sm:size-11"
               >
                 <ChevronLeft className="size-5" />
               </button>
@@ -142,32 +151,27 @@ export function Gallery({ photos }: { photos: Photo[] }) {
                   showNext();
                 }}
                 aria-label="Next photo"
-                className="absolute right-3 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card/80 text-foreground transition-colors hover:border-primary hover:text-primary sm:right-6"
+                className="absolute right-2 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card/85 text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary sm:right-5 sm:size-11"
               >
                 <ChevronRight className="size-5" />
               </button>
             </>
           )}
 
-          {/* 2nd touch/click directly on the photo closes it back to the gallery */}
-          <div className="relative flex max-h-[82svh] max-w-4xl flex-col items-center justify-center">
-            <div className="relative overflow-hidden rounded-2xl border border-primary/25 shadow-luxe">
-              <img
-                src={activePhoto.url}
-                alt={activeCaption || `Our memory ${activeIndex + 1}`}
-                className="max-h-[76svh] w-auto cursor-zoom-out object-contain"
-              />
-              {activeCaption && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-ink/90 via-ink/60 to-transparent px-5 pb-4 pt-12 text-center">
-                  <p className="font-display text-lg italic leading-snug text-foreground sm:text-2xl">
-                    {activeCaption}
-                  </p>
-                </div>
-              )}
-            </div>
-            <p className="mt-3 text-[0.65rem] uppercase tracking-[0.26em] text-muted-foreground">
-              Tap photo again or Back to close
-            </p>
+          {/* Only this picture, fitted 100% inside the visible screen — zero scroll needed */}
+          <div className="relative flex max-h-[82dvh] max-w-[94vw] items-center justify-center overflow-hidden rounded-2xl border border-primary/30 shadow-luxe">
+            <img
+              src={activePhoto.url}
+              alt={activeCaption || `Our memory ${activeIndex + 1}`}
+              className="block max-h-[82dvh] max-w-[94vw] cursor-zoom-out object-contain"
+            />
+            {activeCaption && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-ink/90 via-ink/60 to-transparent px-4 pb-3.5 pt-10 text-center">
+                <p className="font-display text-base italic leading-snug text-foreground sm:text-xl">
+                  {activeCaption}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
