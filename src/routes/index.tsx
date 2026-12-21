@@ -397,7 +397,7 @@ function Index() {
 
       <footer className="border-t border-border px-6 py-10 text-center">
         <p className="font-queen text-2xl font-medium italic tracking-wide text-gold sm:text-3xl">
-          Made with love, for {HER_NAME}
+          made by naod to {HER_NAME}
         </p>
       </footer>
 
