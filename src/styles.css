@@ -19,6 +19,7 @@
   --font-sans: "Jost", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Cormorant Garamond", ui-serif, Georgia, serif;
   --font-script: "Pinyon Script", "Cormorant Garamond", cursive;
+  --font-queen: "Playfair Display", "Cormorant Garamond", ui-serif, Georgia, serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
