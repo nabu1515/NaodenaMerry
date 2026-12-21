@@ -894,6 +894,125 @@ function Dashboard({
         </form>
       </Panel>
 
+      <Panel
+        title="Date places & food options"
+        hint="Customize the places and food types she can choose from in 'Design our night' (up to 10 each)."
+      >
+        <form
+          className="space-y-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            optionsSaveMutation.mutate();
+          }}
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-2xl text-foreground">Places ({placeOptions.length}/10)</h3>
+              {placeOptions.length < 10 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => setPlaceOptions((prev) => [...prev, { label: "", hint: "" }])}
+                >
+                  <Plus /> Add place
+                </Button>
+              )}
+            </div>
+            {placeOptions.map((item, idx) => (
+              <div key={idx} className="grid gap-2 rounded-xl border border-border bg-background/30 p-3 sm:grid-cols-[1fr_1fr_auto]">
+                <Input
+                  required
+                  maxLength={80}
+                  placeholder="Place name"
+                  value={item.label}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setPlaceOptions((prev) => prev.map((p, i) => (i === idx ? { ...p, label: value } : p)));
+                  }}
+                />
+                <Input
+                  maxLength={120}
+                  placeholder="Short hint (optional)"
+                  value={item.hint}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setPlaceOptions((prev) => prev.map((p, i) => (i === idx ? { ...p, hint: value } : p)));
+                  }}
+                />
+                {placeOptions.length > 1 && (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Remove place ${idx + 1}`}
+                    onClick={() => setPlaceOptions((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-2xl text-foreground">Food types ({foodOptions.length}/10)</h3>
+              {foodOptions.length < 10 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => setFoodOptions((prev) => [...prev, { label: "", hint: "" }])}
+                >
+                  <Plus /> Add food
+                </Button>
+              )}
+            </div>
+            {foodOptions.map((item, idx) => (
+              <div key={idx} className="grid gap-2 rounded-xl border border-border bg-background/30 p-3 sm:grid-cols-[1fr_1fr_auto]">
+                <Input
+                  required
+                  maxLength={80}
+                  placeholder="Food name"
+                  value={item.label}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setFoodOptions((prev) => prev.map((f, i) => (i === idx ? { ...f, label: value } : f)));
+                  }}
+                />
+                <Input
+                  maxLength={120}
+                  placeholder="Short hint (optional)"
+                  value={item.hint}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setFoodOptions((prev) => prev.map((f, i) => (i === idx ? { ...f, hint: value } : f)));
+                  }}
+                />
+                {foodOptions.length > 1 && (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Remove food ${idx + 1}`}
+                    onClick={() => setFoodOptions((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <Trash2 className="size-4 text-muted-foreground hover:text-destructive" />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <Button type="submit" className="rounded-full" disabled={optionsSaveMutation.isPending}>
+            <Save /> {optionsSaveMutation.isPending ? "Saving…" : "Save places & food"}
+          </Button>
+        </form>
+      </Panel>
+
       <Panel title="Her choices" hint="The newest answer is first.">
         {plans.length === 0 ? (
           <p className="text-muted-foreground">She hasn&apos;t chosen yet. Her answer appears here once she does.</p>
@@ -964,12 +1083,41 @@ function Dashboard({
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
           {photos.gallery.map((photo, i) => (
-            <PhotoTile
-              key={photo.id}
-              photo={photo}
-              label={`gallery photo ${i + 1}`}
-              onRemove={(id) => deleteMutation.mutate(id)}
-            />
+            <div key={photo.id} className="space-y-1.5">
+              <PhotoTile
+                photo={photo}
+                label={`gallery photo ${i + 1}`}
+                onRemove={(id) => deleteMutation.mutate(id)}
+              />
+              <div className="flex items-center gap-1">
+                <Input
+                  maxLength={180}
+                  placeholder="Short note…"
+                  aria-label={`Description for gallery photo ${i + 1}`}
+                  value={captionDrafts[photo.id] ?? photo.caption ?? ""}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setCaptionDrafts((prev) => ({ ...prev, [photo.id]: value }));
+                  }}
+                  className="h-8 px-2 text-xs"
+                />
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="outline"
+                  aria-label={`Save description for gallery photo ${i + 1}`}
+                  disabled={captionSaveMutation.isPending}
+                  onClick={() =>
+                    captionSaveMutation.mutate({
+                      id: photo.id,
+                      caption: captionDrafts[photo.id] ?? photo.caption ?? "",
+                    })
+                  }
+                >
+                  <Save className="size-3.5" />
+                </Button>
+              </div>
+            </div>
           ))}
         </div>
         <input
