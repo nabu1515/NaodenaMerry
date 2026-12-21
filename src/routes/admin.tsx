@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { format, parseISO } from "date-fns";
-import { Eye, EyeOff, ImagePlus, Lock, LogOut, Trash2 } from "lucide-react";
+import { Eye, EyeOff, ImagePlus, Lock, LogOut, Music, Save, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -12,8 +12,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getAdminAuthClient, hasAdminAuthConfig } from "@/lib/admin-auth";
-import { HER_NAME, MAX_GALLERY_PHOTOS, canAddGalleryPhoto, type Photo } from "@/lib/anniversary";
-import { deletePhoto, getAdminData, uploadPhoto } from "@/lib/anniversary.functions";
+import {
+  HER_NAME,
+  MAX_GALLERY_PHOTOS,
+  MAX_MUSIC_SIZE_BYTES,
+  canAddGalleryPhoto,
+  type Photo,
+} from "@/lib/anniversary";
+import {
+  deleteMusic,
+  deletePhoto,
+  getAdminData,
+  updateSecretNote,
+  uploadMusic,
+  uploadPhoto,
+} from "@/lib/anniversary.functions";
 import { resizeImage } from "@/lib/resize-image";
 
 export const Route = createFileRoute("/admin")({
@@ -248,8 +261,19 @@ function Dashboard({
   const load = useServerFn(getAdminData);
   const upload = useServerFn(uploadPhoto);
   const remove = useServerFn(deletePhoto);
+  const saveTrack = useServerFn(uploadMusic);
+  const removeTrack = useServerFn(deleteMusic);
+  const saveNote = useServerFn(updateSecretNote);
+
   const heroInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
+  const musicInput = useRef<HTMLInputElement>(null);
+
+  const [songTitle, setSongTitle] = useState("");
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteMessage, setNoteMessage] = useState("");
+  const [noteSignature, setNoteSignature] = useState("");
+  const [noteSynced, setNoteSynced] = useState(false);
 
   const admin = useQuery({
     queryKey: ["admin", userId],
@@ -257,10 +281,21 @@ function Dashboard({
     retry: 1,
   });
 
+  useEffect(() => {
+    if (admin.data?.isAdmin && !noteSynced) {
+      setNoteTitle(admin.data.secretNote.title);
+      setNoteMessage(admin.data.secretNote.message);
+      setNoteSignature(admin.data.secretNote.signature);
+      setSongTitle(admin.data.music?.title ?? "");
+      setNoteSynced(true);
+    }
+  }, [admin.data, noteSynced]);
+
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["admin", userId] }),
       queryClient.invalidateQueries({ queryKey: ["photos"] }),
+      queryClient.invalidateQueries({ queryKey: ["site-extras"] }),
     ]);
   };
 
@@ -282,6 +317,49 @@ function Dashboard({
   const deleteMutation = useMutation({
     mutationFn: (id: string) => remove({ data: { id } }),
     onError: () => toast.error("The photo could not be removed."),
+    onSettled: refresh,
+  });
+
+  const musicUploadMutation = useMutation({
+    mutationFn: async (file: File) => {
+      if (file.size > MAX_MUSIC_SIZE_BYTES) {
+        throw new Error("Please pick an audio file under 15 MB.");
+      }
+      const form = new FormData();
+      form.set("file", file);
+      form.set("title", songTitle.trim());
+      const result = await saveTrack({ data: form });
+      if (!result.ok) throw new Error(result.error);
+    },
+    onSuccess: () => toast.success("Background song saved!"),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "The song could not be uploaded."),
+    onSettled: refresh,
+  });
+
+  const musicDeleteMutation = useMutation({
+    mutationFn: () => removeTrack(),
+    onSuccess: () => {
+      setSongTitle("");
+      toast.success("Background song removed.");
+    },
+    onError: () => toast.error("The song could not be removed."),
+    onSettled: refresh,
+  });
+
+  const noteSaveMutation = useMutation({
+    mutationFn: () =>
+      saveNote({
+        data: {
+          title: noteTitle.trim(),
+          message: noteMessage.trim(),
+          signature: noteSignature.trim(),
+        },
+      }),
+    onSuccess: (res) => {
+      if (res.ok) toast.success("Secret envelope note saved!");
+      else toast.error("Could not save the secret note.");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save the secret note."),
     onSettled: refresh,
   });
 
@@ -345,7 +423,7 @@ function Dashboard({
     );
   }
 
-  const { plans, photos } = admin.data;
+  const { plans, photos, music } = admin.data;
   const galleryFull = !canAddGalleryPhoto(photos.gallery.length);
   const pickFiles = (slot: "hero" | "gallery", list: FileList | null) => {
     const room = slot === "hero" ? 1 : MAX_GALLERY_PHOTOS - photos.gallery.length;
@@ -359,6 +437,121 @@ function Dashboard({
 
       <Panel title="Heart QR code" hint={`Only you can see and copy this. ${HER_NAME} never sees it on her page.`}>
         <HeartQrCard />
+      </Panel>
+
+      <Panel
+        title="Background music"
+        hint="Plays softly in the background on her page (MP3, M4A, WAV, OGG, AAC or WebM, up to 15 MB)."
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="song-title">Song title (optional)</Label>
+            <Input
+              id="song-title"
+              placeholder="e.g. Our Song"
+              maxLength={80}
+              value={songTitle}
+              onChange={(event) => setSongTitle(event.target.value)}
+            />
+          </div>
+
+          {music && (
+            <div className="rounded-2xl border border-primary/35 bg-accent/25 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Music className="size-4 shrink-0 text-primary" />
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-xl text-foreground">{music.title}</p>
+                    <p className="truncate text-xs text-muted-foreground">{music.fileName}</p>
+                  </div>
+                </div>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={musicDeleteMutation.isPending}
+                  onClick={() => musicDeleteMutation.mutate()}
+                >
+                  <Trash2 /> Remove
+                </Button>
+              </div>
+              <audio controls src={music.url} className="mt-3 h-10 w-full" />
+            </div>
+          )}
+
+          <input
+            ref={musicInput}
+            type="file"
+            accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm"
+            className="hidden"
+            aria-label="Choose background song"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) musicUploadMutation.mutate(file);
+              event.target.value = "";
+            }}
+          />
+          <Button
+            className="rounded-full"
+            disabled={musicUploadMutation.isPending}
+            onClick={() => musicInput.current?.click()}
+          >
+            <Upload />{" "}
+            {musicUploadMutation.isPending ? "Uploading song…" : music ? "Replace song" : "Upload background song"}
+          </Button>
+        </div>
+      </Panel>
+
+      <Panel
+        title="Secret envelope note"
+        hint="Hidden inside the wax-sealed envelope under your letter — she taps the golden heart seal to open it."
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            noteSaveMutation.mutate();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="note-title">Envelope title</Label>
+            <Input
+              id="note-title"
+              required
+              maxLength={100}
+              value={noteTitle}
+              onChange={(event) => setNoteTitle(event.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="note-message">Secret message</Label>
+            <textarea
+              id="note-message"
+              required
+              rows={4}
+              maxLength={1000}
+              value={noteMessage}
+              onChange={(event) => setNoteMessage(event.target.value)}
+              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="note-signature">Signature</Label>
+            <Input
+              id="note-signature"
+              maxLength={80}
+              placeholder="All my love, always"
+              value={noteSignature}
+              onChange={(event) => setNoteSignature(event.target.value)}
+            />
+          </div>
+
+          <Button type="submit" className="rounded-full" disabled={noteSaveMutation.isPending}>
+            <Save /> {noteSaveMutation.isPending ? "Saving…" : "Save secret note"}
+          </Button>
+        </form>
       </Panel>
 
       <Panel title="Her choices" hint="The newest answer is first.">
@@ -397,7 +590,9 @@ function Dashboard({
       <Panel title="Opening picture" hint="The full-screen picture behind her name. One photo; a new one replaces it.">
         <div className="flex flex-wrap items-center gap-4">
           {photos.hero ? (
-            <PhotoTile photo={photos.hero} label="opening picture" onRemove={(id) => deleteMutation.mutate(id)} />
+            <div className="w-36">
+              <PhotoTile photo={photos.hero} label="opening picture" onRemove={(id) => deleteMutation.mutate(id)} />
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">Using the candlelit table picture for now.</p>
           )}
@@ -425,9 +620,9 @@ function Dashboard({
 
       <Panel
         title={`Gallery photos (${photos.gallery.length} of ${MAX_GALLERY_PHOTOS})`}
-        hint="Up to 10 photos for the memories section. The opening picture is not counted."
+        hint="Up to 10 photos for the memories section. Shows 2 per row on phone."
       >
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
           {photos.gallery.map((photo, i) => (
             <PhotoTile
               key={photo.id}
@@ -465,13 +660,13 @@ function Dashboard({
 
 function PhotoTile({ photo, label, onRemove }: { photo: Photo; label: string; onRemove: (id: string) => void }) {
   return (
-    <div className="relative aspect-square w-full max-w-32 overflow-hidden rounded-xl border border-border">
+    <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-border">
       <img src={photo.url} alt={label} loading="lazy" className="size-full object-cover" />
       <Button
         size="icon-sm"
         variant="destructive"
         aria-label={`Remove ${label}`}
-        className="absolute right-1 top-1 rounded-full"
+        className="absolute right-1.5 top-1.5 rounded-full"
         onClick={() => onRemove(photo.id)}
       >
         <Trash2 />
