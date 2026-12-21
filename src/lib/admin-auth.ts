@@ -3,30 +3,30 @@ import { createMiddleware } from "@tanstack/react-start";
 
 import type { Database } from "@/integrations/supabase/types";
 
+const ACTIVE_SUPABASE_URL = "https://mfpxjendfpkkqpbomwtk.supabase.co";
+const ACTIVE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_6LLgXlhlR_sjmk7xUE87OQ_SpDoeoqY";
+const LEGACY_LOVABLE_REF = "hvznkoezpmzbybqmytgi";
+
 let client: SupabaseClient<Database> | null = null;
 
 function readConfig(): { url: string; key: string } {
-  const url = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").trim();
-  const key = String(
+  const envUrl = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").trim();
+  const envKey = String(
     import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ??
       import.meta.env["VITE_SUPABASE_ANON_KEY"] ??
       "",
   ).trim();
-  if (!url || !key) {
-    throw new Error(
-      "Missing VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY environment variables.",
-    );
-  }
-  return { url, key };
+
+  // Ignore the legacy Lovable Cloud ref if it is still baked in from the root .env file.
+  const useEnv = Boolean(envUrl && envKey && !envUrl.includes(LEGACY_LOVABLE_REF));
+  return {
+    url: useEnv ? envUrl : ACTIVE_SUPABASE_URL,
+    key: useEnv ? envKey : ACTIVE_SUPABASE_PUBLISHABLE_KEY,
+  };
 }
 
 export function hasAdminAuthConfig(): boolean {
-  const url = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").trim();
-  const key = String(
-    import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ??
-      import.meta.env["VITE_SUPABASE_ANON_KEY"] ??
-      "",
-  ).trim();
+  const { url, key } = readConfig();
   return Boolean(url && key);
 }
 
