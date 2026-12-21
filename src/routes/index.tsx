@@ -1,14 +1,14 @@
 import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronDown, Heart, Lock, QrCode, Sparkles } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import heroLandscape from "@/assets/hero-landscape.jpg.asset.json";
 import heroPortrait from "@/assets/hero-portrait.jpg.asset.json";
 import { Countdown } from "@/components/anniversary/Countdown";
 import { FloatingHearts } from "@/components/anniversary/FloatingHearts";
 import { Gallery } from "@/components/anniversary/Gallery";
-import { MusicPlayer } from "@/components/anniversary/MusicPlayer";
+import { MusicPlayer, primeAudioElement } from "@/components/anniversary/MusicPlayer";
 import { Planner } from "@/components/anniversary/Planner";
 import { Reasons } from "@/components/anniversary/Reasons";
 import { SecretEnvelope } from "@/components/anniversary/SecretEnvelope";
@@ -95,6 +95,7 @@ function Index() {
   const initialGate = Route.useLoaderData();
   const { key: inviteKey } = Route.useSearch();
   const unlock = useServerFn(unlockSurprise);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   const [gate, setGate] = useState<GateStatus>(initialGate);
   const [unlocked, setUnlocked] = useState<UnlockedContent | null>(null);
@@ -160,6 +161,8 @@ function Index() {
     }
     setError(null);
     setChecking(true);
+    // Unlock audio synchronously inside her tap so iOS/Android play automatically once loaded.
+    primeAudioElement(audioRef.current);
     try {
       const res = await unlock({ data: { key: inviteKey, specialName: specialName.trim() } });
       if (res.ok) {
@@ -192,6 +195,7 @@ function Index() {
     }
   };
 
+  const renderView = (): ReactNode => {
   if (!unlocked) {
     if (gate.status === "qr_required") {
       return (
@@ -391,11 +395,19 @@ function Index() {
         />
       </Section>
 
-      <footer className="border-t border-border px-6 py-10 pb-24 text-center sm:pb-10">
+      <footer className="border-t border-border px-6 py-10 text-center">
         <p className="font-script text-3xl text-gold">Made with love, for {HER_NAME}</p>
       </footer>
 
-      <MusicPlayer track={music} />
+      <MusicPlayer track={music} sharedAudioRef={audioRef} />
     </main>
+  );
+  };
+
+  return (
+    <>
+      <audio ref={audioRef} loop autoPlay preload="auto" playsInline className="hidden" aria-hidden />
+      {renderView()}
+    </>
   );
 }
