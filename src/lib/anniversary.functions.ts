@@ -38,6 +38,7 @@ import {
   loadSecretNote,
   photoRowById,
   photoRows,
+  removeDatePlan,
   removeMusic,
   removePhotoRows,
   rotateInviteToken,
@@ -328,5 +329,14 @@ export const updatePlannerOptions = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
     if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
     const ok = await savePlannerOptions(data);
+    return { ok };
+  });
+
+export const deletePlan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseUser])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
+    if (!(await isAdminUser(context.userId, context.userEmail))) return { ok: false };
+    const ok = await removeDatePlan(data.id);
     return { ok };
   });
