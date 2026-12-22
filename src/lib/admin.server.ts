@@ -120,21 +120,25 @@ export async function authenticateSupabaseToken(
 }
 
 /**
- * Authorize only the configured single admin email (when ADMIN_EMAIL is set)
- * or users explicitly granted the 'admin' role in public.user_roles.
+ * Authorize users explicitly granted the 'admin' role in public.user_roles,
+ * or whose verified email appears in ADMIN_EMAIL (supports comma-separated list).
  */
 export async function isAdminUser(userId: string, email: string | undefined): Promise<boolean> {
-  const configuredEmail = process.env["ADMIN_EMAIL"]?.trim().toLowerCase();
-  if (configuredEmail) {
-    return Boolean(email && email.trim().toLowerCase() === configuredEmail);
-  }
   const { data, error } = await supabaseAdmin
     .from("user_roles")
     .select("id")
     .eq("user_id", userId)
     .eq("role", "admin")
     .maybeSingle();
-  return !error && Boolean(data);
+  if (!error && data) return true;
+
+  const normalizedEmail = email?.trim().toLowerCase();
+  if (!normalizedEmail) return false;
+  const configuredList = (process.env["ADMIN_EMAIL"] ?? "")
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  return configuredList.includes(normalizedEmail);
 }
 
 export async function loadAccessGate(): Promise<AccessGateAdmin> {
