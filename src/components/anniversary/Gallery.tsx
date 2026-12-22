@@ -3,13 +3,16 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Expand,
   Heart,
-  Sparkles,
+  X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { MAX_GALLERY_PHOTOS, type Photo } from "@/lib/anniversary";
+import { DEFAULT_SECRET_NOTE, MAX_GALLERY_PHOTOS, type Photo, type SecretNote } from "@/lib/anniversary";
+import { LoveQuestionRoom } from "./LoveQuestionRoom";
+import { MuseumCouple } from "./MuseumCouple";
 
 function shufflePhotos(items: Photo[]): Photo[] {
   const copy = [...items];
@@ -20,386 +23,130 @@ function shufflePhotos(items: Photo[]): Photo[] {
   return copy;
 }
 
-const REACTIONS = ["heart", "kiss", "sparkle", "flower"] as const;
-type ReactionKind = (typeof REACTIONS)[number];
+type Stage = "intro" | "corridor" | "finale";
 
-const REACTION_TEXT: Record<ReactionKind, string> = {
-  heart: "Our favourite moment",
-  kiss: "A forehead kiss for you",
-  sparkle: "Still makes us smile",
-  flower: "A rose for my queen",
-};
+const BAY_DEPTH = 420;
+const HALF_WIDTH = 340;
 
-/**
- * Editorial SVG couple: a noticeably tall man and short woman holding hands,
- * walking smoothly between framed memories and reacting romantically on arrival.
- */
-function AnimatedCouple({
-  walking,
-  facingLeft,
-  reaction,
-  showReaction,
+export function Gallery({
+  photos,
+  secretNote = DEFAULT_SECRET_NOTE,
 }: {
-  walking: boolean;
-  facingLeft: boolean;
-  reaction: ReactionKind;
-  showReaction: boolean;
+  photos: Photo[];
+  secretNote?: SecretNote;
 }) {
-  const leanDown = showReaction && (reaction === "kiss" || reaction === "flower");
-
-  return (
-    <div
-      className="relative flex flex-col items-center select-none"
-      style={{
-        transform: facingLeft ? "scaleX(-1)" : "scaleX(1)",
-        transition: "transform 280ms ease",
-      }}
-    >
-      {/* Cute floating reaction right above the couple when they arrive */}
-      {showReaction && (
-        <div
-          className="animate-reaction-pop pointer-events-none absolute -top-6 left-1/2 z-20 flex flex-col items-center"
-          style={{ transform: facingLeft ? "scaleX(-1)" : undefined }}
-        >
-          {reaction === "heart" && <Heart className="size-6 fill-rose text-rose drop-shadow" />}
-          {reaction === "kiss" && (
-            <div className="flex items-center gap-0.5">
-              <Heart className="size-4 fill-rose text-rose" />
-              <Heart className="size-5 fill-primary text-primary" />
-            </div>
-          )}
-          {reaction === "sparkle" && <Sparkles className="size-6 text-primary drop-shadow" />}
-          {reaction === "flower" && (
-            <span className="flex items-center gap-1 rounded-full bg-ink/80 px-2 py-0.5 text-sm shadow">
-              🌹
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Tall man & short woman SVG silhouette in champagne gold & warm rose */}
-      <svg
-        width="88"
-        height="108"
-        viewBox="0 0 88 108"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={`overflow-visible drop-shadow-[0_6px_14px_rgba(0,0,0,0.65)] ${
-          walking ? "animate-couple-bob" : ""
-        }`}
-        aria-hidden
-      >
-        {/* Subtle ground shadow */}
-        <ellipse cx="44" cy="103" rx="28" ry="4" fill="rgba(0,0,0,0.45)" />
-
-        {/* === TALL MAN (left) === */}
-        <g>
-          {/* Legs */}
-          <line
-            x1="28"
-            y1="66"
-            x2="24"
-            y2="100"
-            stroke="#e4c986"
-            strokeWidth="5"
-            strokeLinecap="round"
-            style={{ transformOrigin: "28px 66px" }}
-            className={walking ? "animate-leg-swing-a" : ""}
-          />
-          <line
-            x1="34"
-            y1="66"
-            x2="38"
-            y2="100"
-            stroke="#c9a45c"
-            strokeWidth="5"
-            strokeLinecap="round"
-            style={{ transformOrigin: "34px 66px" }}
-            className={walking ? "animate-leg-swing-b" : ""}
-          />
-
-          {/* Upper body (bends gently down toward her for forehead kiss / rose!) */}
-          <g
-            style={{
-              transformOrigin: "31px 66px",
-              transform: leanDown ? "rotate(13deg)" : "rotate(0deg)",
-              transition: "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
-            }}
-          >
-            {/* Torso / jacket */}
-            <path
-              d="M21 36 C21 29, 41 29, 41 36 L39 68 L23 68 Z"
-              fill="#e4c986"
-            />
-            {/* Tie / shirt detail */}
-            <path d="M31 32 L29 44 L31 48 L33 44 Z" fill="#3a1620" opacity="0.6" />
-            {/* Head */}
-            <circle cx="31" cy="20" r="9.5" fill="#f3dfb0" />
-            {/* Hair */}
-            <path d="M21.5 19 C22 10, 40 9, 40.5 18 C37 14, 26 14, 21.5 19 Z" fill="#2b1218" />
-            {/* Arm reaching down to hold her hand */}
-            <path
-              d={leanDown && reaction === "flower" ? "M38 40 Q49 48 53 45" : "M39 40 Q45 54 47 64"}
-              stroke="#e4c986"
-              strokeWidth="4.2"
-              strokeLinecap="round"
-            />
-            {leanDown && reaction === "flower" && (
-              <circle cx="55" cy="43" r="3.4" fill="#d95872" />
-            )}
-          </g>
-        </g>
-
-        {/* === SHORT WOMAN (right) === */}
-        <g>
-          {/* Legs */}
-          <line
-            x1="56"
-            y1="82"
-            x2="53"
-            y2="100"
-            stroke="#e0899c"
-            strokeWidth="3.8"
-            strokeLinecap="round"
-            style={{ transformOrigin: "56px 82px" }}
-            className={walking ? "animate-leg-swing-b" : ""}
-          />
-          <line
-            x1="62"
-            y1="82"
-            x2="65"
-            y2="100"
-            stroke="#c9566e"
-            strokeWidth="3.8"
-            strokeLinecap="round"
-            style={{ transformOrigin: "62px 82px" }}
-            className={walking ? "animate-leg-swing-a" : ""}
-          />
-
-          {/* Flowing dress */}
-          <path
-            d="M52 57 C52 53, 66 53, 66 57 L71 84 Q59 88 47 84 Z"
-            fill="#d46880"
-          />
-          {/* Waist shimmer ribbon */}
-          <path d="M51 64 Q59 66 67 64" stroke="#f0d799" strokeWidth="1.8" strokeLinecap="round" />
-          {/* Head (much shorter than him — adorably beside his chest/shoulder!) */}
-          <g
-            style={{
-              transformOrigin: "59px 53px",
-              transform: showReaction && reaction === "kiss" ? "rotate(-8deg)" : "rotate(0deg)",
-              transition: "transform 420ms ease",
-            }}
-          >
-            <circle cx="59" cy="45" r="8" fill="#f7e2d4" />
-            {/* Flowing hair */}
-            <path
-              d="M51 45 C50 35, 68 35, 67 45 C68 51, 69 55, 66 57 C64 53, 63 48, 63 44 C59 41, 54 42, 51 45 Z"
-              fill="#31141c"
-            />
-            {/* Tiny rose hair pin */}
-            <circle cx="65" cy="39" r="2.3" fill="#f0d799" />
-          </g>
-          {/* Arm holding his hand */}
-          <path
-            d="M53 59 Q49 62 47 64"
-            stroke="#e0899c"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-          />
-        </g>
-
-        {/* Holding hands spark */}
-        <circle cx="47" cy="64" r="2.6" fill="#f7e6b2" opacity={walking ? "0.95" : "0.7"} />
-      </svg>
-    </div>
-  );
-}
-
-export function Gallery({ photos }: { photos: Photo[] }) {
-  const [entered, setEntered] = useState(false);
-  const [displayPhotos, setDisplayPhotos] = useState<Photo[]>(photos);
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
-
-  // Couple state inside the gallery hall
-  const [coupleIndex, setCoupleIndex] = useState(0);
-  const [coupleX, setCoupleX] = useState(145);
-  const [walking, setWalking] = useState(false);
-  const [facingLeft, setFacingLeft] = useState(false);
-  const [showReaction, setShowReaction] = useState(false);
-  const [reaction, setReaction] = useState<ReactionKind>("heart");
-  const [statusNote, setStatusNote] = useState("Tap any framed memory — we'll walk over together");
-
-  const hallRef = useRef<HTMLDivElement>(null);
-  const frameRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const walkTimerRef = useRef<number | null>(null);
-  const openTimerRef = useRef<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const [stage, setStage] = useState<Stage>("intro");
+  const [displayPhotos, setDisplayPhotos] = useState<Photo[]>(photos);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [moving, setMoving] = useState(false);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
   useEffect(() => {
     setMounted(true);
-    return () => {
-      if (walkTimerRef.current !== null) window.clearTimeout(walkTimerRef.current);
-      if (openTimerRef.current !== null) window.clearTimeout(openTimerRef.current);
-    };
   }, []);
 
-  // Shuffle randomly on the client after mount (avoids SSR hydration mismatch).
   useEffect(() => {
     setDisplayPhotos(photos.length > 1 ? shufflePhotos(photos) : photos);
-    setActiveIndex(null);
-    setCoupleIndex(0);
+    setCurrentIdx(0);
+    setLightboxIdx(null);
   }, [photos]);
 
-  const positionCoupleAt = useCallback((idx: number) => {
-    const el = frameRefs.current[idx];
-    if (el) {
-      setCoupleX(el.offsetLeft + el.offsetWidth / 2);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!entered) return;
-    const id = window.setTimeout(() => positionCoupleAt(coupleIndex), 80);
-    window.addEventListener("resize", () => positionCoupleAt(coupleIndex));
-    return () => window.clearTimeout(id);
-  }, [entered, coupleIndex, positionCoupleAt, displayPhotos.length]);
-
-  const frames =
+  const items =
     displayPhotos.length > 0
-      ? displayPhotos.map((photo) => ({ key: photo.id, url: photo.url, caption: (photo.caption ?? "").trim() }))
-      : Array.from({ length: MAX_GALLERY_PHOTOS }, (_, i) => ({ key: `empty-${i}`, url: null, caption: "" }));
+      ? displayPhotos.map((p) => ({ key: p.id, url: p.url, caption: (p.caption ?? "").trim() }))
+      : Array.from({ length: Math.min(6, MAX_GALLERY_PHOTOS) }, (_, i) => ({
+          key: `empty-${i}`,
+          url: null as string | null,
+          caption: `Memory ${i + 1}`,
+        }));
 
-  const hasLightbox = mounted && activeIndex !== null && displayPhotos.length > 0;
-  const activePhoto = hasLightbox && activeIndex !== null ? displayPhotos[activeIndex] : null;
-  const activeCaption = (activePhoto?.caption ?? "").trim();
-
-  // Lock background scroll while lightbox is open
+  // Lock page scrolling while 3D museum or lightbox is open
   useEffect(() => {
-    if (!hasLightbox || activeIndex === null) return;
+    if (!open && lightboxIdx === null) return;
     const prevOverflow = document.body.style.overflow;
     const prevOverscroll = document.body.style.overscrollBehavior;
     document.body.style.overflow = "hidden";
     document.body.style.overscrollBehavior = "none";
 
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActiveIndex(null);
-      if (event.key === "ArrowRight")
-        setActiveIndex((prev) => (prev === null ? 0 : (prev + 1) % displayPhotos.length));
-      if (event.key === "ArrowLeft")
-        setActiveIndex((prev) => (prev === null ? 0 : (prev - 1 + displayPhotos.length) % displayPhotos.length));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (lightboxIdx !== null) setLightboxIdx(null);
+        else setOpen(false);
+      }
+      if (stage === "corridor" && lightboxIdx === null) {
+        if (e.key === "ArrowRight") goTo(Math.min(items.length - 1, currentIdx + 1));
+        if (e.key === "ArrowLeft") goTo(Math.max(0, currentIdx - 1));
+      }
+      if (lightboxIdx !== null && displayPhotos.length > 0) {
+        if (e.key === "ArrowRight") setLightboxIdx((prev) => (prev === null ? 0 : (prev + 1) % displayPhotos.length));
+        if (e.key === "ArrowLeft")
+          setLightboxIdx((prev) => (prev === null ? 0 : (prev - 1 + displayPhotos.length) % displayPhotos.length));
+      }
     };
-    window.addEventListener("keydown", handleKey);
+    window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       document.body.style.overscrollBehavior = prevOverscroll;
-      window.removeEventListener("keydown", handleKey);
+      window.removeEventListener("keydown", onKey);
     };
-  }, [hasLightbox, activeIndex, displayPhotos.length]);
+  });
 
-  const clearTimers = () => {
-    if (walkTimerRef.current !== null) window.clearTimeout(walkTimerRef.current);
-    if (openTimerRef.current !== null) window.clearTimeout(openTimerRef.current);
+  const goTo = (nextIdx: number) => {
+    setMoving(true);
+    setCurrentIdx(nextIdx);
+    window.setTimeout(() => setMoving(false), 760);
   };
 
-  const walkToAndOpen = (idx: number, openAfter: boolean) => {
-    clearTimers();
-    const el = frameRefs.current[idx];
-    if (!el) {
-      if (openAfter && frames[idx]?.url) setActiveIndex(idx);
-      return;
-    }
-
-    // Center the chosen frame smoothly inside the hall
-    el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-
-    const nextX = el.offsetLeft + el.offsetWidth / 2;
-    const distance = Math.abs(nextX - coupleX);
-    const kind = REACTIONS[idx % REACTIONS.length];
-
-    setFacingLeft(nextX < coupleX - 4);
-    setReaction(kind);
-
-    if (distance < 12 && coupleIndex === idx) {
-      // Already standing right here — quick romantic reaction then open!
-      setShowReaction(true);
-      setStatusNote(REACTION_TEXT[kind]);
-      if (openAfter && frames[idx]?.url) {
-        openTimerRef.current = window.setTimeout(() => {
-          setShowReaction(false);
-          setActiveIndex(idx);
-        }, 420);
-      }
-      return;
-    }
-
-    setCoupleIndex(idx);
-    setCoupleX(nextX);
-    setWalking(true);
-    setShowReaction(false);
-    setStatusNote(`Walking to memory ${idx + 1}…`);
-
-    const duration = Math.min(950, Math.max(480, distance * 1.6));
-    walkTimerRef.current = window.setTimeout(() => {
-      setWalking(false);
-      setShowReaction(true);
-      setStatusNote(REACTION_TEXT[kind]);
-
-      if (openAfter && frames[idx]?.url) {
-        openTimerRef.current = window.setTimeout(() => {
-          setShowReaction(false);
-          setActiveIndex(idx);
-        }, 900);
-      } else {
-        openTimerRef.current = window.setTimeout(() => setShowReaction(false), 1600);
-      }
-    }, duration);
+  const enterMuseum = () => {
+    setStage("intro");
+    setCurrentIdx(0);
+    setLightboxIdx(null);
+    setOpen(true);
   };
 
-  const close = () => setActiveIndex(null);
-  const showPrev = () => {
-    const nextIdx = activeIndex === null ? 0 : (activeIndex - 1 + displayPhotos.length) % displayPhotos.length;
-    setActiveIndex(nextIdx);
-    setCoupleIndex(nextIdx);
-    positionCoupleAt(nextIdx);
-  };
-  const showNext = () => {
-    const nextIdx = activeIndex === null ? 0 : (activeIndex + 1) % displayPhotos.length;
-    setActiveIndex(nextIdx);
-    setCoupleIndex(nextIdx);
-    positionCoupleAt(nextIdx);
+  const exitMuseum = () => {
+    setLightboxIdx(null);
+    setOpen(false);
   };
 
-  const scrollHall = (dir: -1 | 1) => {
-    const target = Math.max(0, Math.min(frames.length - 1, coupleIndex + dir));
-    walkToAndOpen(target, false);
-  };
+  const activeItem = items[currentIdx];
+  const activeSide: "left" | "right" = currentIdx % 2 === 0 ? "left" : "right";
+  const totalDepth = items.length * BAY_DEPTH + 420;
 
-  const lightbox =
-    hasLightbox && activeIndex !== null && activePhoto
+  // 3D camera glides forward down the hall and gently turns toward the active painting's wall
+  const camZ = currentIdx * BAY_DEPTH + 120;
+  const camRotateY = activeSide === "left" ? -14 : 14;
+  const camTranslateX = activeSide === "left" ? 95 : -95;
+
+  const activeLightboxPhoto = lightboxIdx !== null ? displayPhotos[lightboxIdx] : null;
+  const activeLightboxCaption = (activeLightboxPhoto?.caption ?? "").trim();
+
+  /* === 1. FULL-SCREEN SINGLE-PHOTO VIEWER (Portal, zero scroll) === */
+  const lightboxPortal =
+    mounted && activeLightboxPhoto && lightboxIdx !== null
       ? createPortal(
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Memory viewer"
-            className="fixed inset-0 z-[9999] flex h-dvh w-screen items-center justify-center overflow-hidden overscroll-none bg-ink/96 p-4 sm:p-6"
-            onClick={close}
+            className="fixed inset-0 z-[10000] flex h-dvh w-screen items-center justify-center overflow-hidden overscroll-none bg-ink/96 p-4 sm:p-6"
+            onClick={() => setLightboxIdx(null)}
           >
-            {/* Always pinned to the real viewport top */}
             <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-5">
               <button
                 type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  close();
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxIdx(null);
                 }}
-                aria-label="Back to gallery"
-                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-primary/50 bg-card/90 px-4 text-xs font-medium uppercase tracking-[0.22em] text-foreground shadow-lg backdrop-blur-md transition-colors hover:border-primary hover:text-primary active:scale-95"
+                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-primary/50 bg-card/90 px-4 text-xs font-medium uppercase tracking-[0.22em] text-foreground shadow-lg backdrop-blur-md transition-colors hover:border-primary hover:text-primary"
               >
                 <ArrowLeft className="size-4" /> Back
               </button>
               <p className="eyebrow rounded-full bg-card/80 px-3 py-1.5 backdrop-blur-sm">
-                {activeIndex + 1} / {displayPhotos.length}
+                {lightboxIdx + 1} / {displayPhotos.length}
               </p>
             </div>
 
@@ -407,40 +154,39 @@ export function Gallery({ photos }: { photos: Photo[] }) {
               <>
                 <button
                   type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    showPrev();
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxIdx((prev) => (prev === null ? 0 : (prev - 1 + displayPhotos.length) % displayPhotos.length));
                   }}
                   aria-label="Previous photo"
-                  className="absolute left-2.5 top-1/2 z-20 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card/85 text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary sm:left-5 sm:size-11"
+                  className="absolute left-2.5 top-1/2 z-20 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card/85 text-foreground backdrop-blur-sm hover:border-primary hover:text-primary sm:left-5 sm:size-11"
                 >
                   <ChevronLeft className="size-5" />
                 </button>
                 <button
                   type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    showNext();
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxIdx((prev) => (prev === null ? 0 : (prev + 1) % displayPhotos.length));
                   }}
                   aria-label="Next photo"
-                  className="absolute right-2.5 top-1/2 z-20 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card/85 text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary sm:right-5 sm:size-11"
+                  className="absolute right-2.5 top-1/2 z-20 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card/85 text-foreground backdrop-blur-sm hover:border-primary hover:text-primary sm:right-5 sm:size-11"
                 >
                   <ChevronRight className="size-5" />
                 </button>
               </>
             )}
 
-            {/* Centered photo only (no scroll) with soft fade behind caption text only */}
             <div className="relative flex max-h-[78dvh] max-w-[92vw] items-center justify-center overflow-hidden rounded-2xl border border-primary/30 shadow-luxe">
               <img
-                src={activePhoto.url}
-                alt={activeCaption || `Our memory ${activeIndex + 1}`}
+                src={activeLightboxPhoto.url}
+                alt={activeLightboxCaption || `Our memory ${lightboxIdx + 1}`}
                 className="block max-h-[78dvh] max-w-[92vw] cursor-zoom-out object-contain"
               />
-              {activeCaption && (
+              {activeLightboxCaption && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4">
                   <p className="max-w-[90%] rounded-2xl bg-ink/50 px-4 py-2 text-center font-display text-base italic leading-snug text-foreground backdrop-blur-md sm:text-xl">
-                    {activeCaption}
+                    {activeLightboxCaption}
                   </p>
                 </div>
               )}
@@ -450,182 +196,386 @@ export function Gallery({ photos }: { photos: Photo[] }) {
         )
       : null;
 
-  /* === 1. GRAND GALLERY ENTRANCE (with arrow trigger & couple preview) === */
-  if (!entered) {
-    return (
+  /* === 2. FULL-SCREEN 3D MUSEUM EXPERIENCE (Portal, zero scroll) === */
+  const museumPortal =
+    mounted && open
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="3D Memory Museum"
+            className="fixed inset-0 z-[9990] h-dvh w-screen overflow-hidden overscroll-none bg-[#16080d]"
+          >
+            {/* === STAGE A: OPENING HALL — KNEELING ROSE MOMENT === */}
+            {stage === "intro" && (
+              <div className="relative flex h-full w-full flex-col overflow-hidden bg-linear-to-b from-[#1a0a10] via-[#efe7dd] to-[#e6dcd0]">
+                {/* Top ceiling bar */}
+                <div className="relative flex h-16 shrink-0 items-center justify-between bg-[#1c0a12] px-4 sm:px-6">
+                  <span className="eyebrow">Museum of Us</span>
+                  <button
+                    type="button"
+                    onClick={exitMuseum}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-primary/40 bg-card/80 px-3.5 text-[0.65rem] uppercase tracking-[0.22em] text-foreground hover:border-primary hover:text-primary"
+                  >
+                    <X className="size-3.5" /> Close
+                  </button>
+                </div>
+
+                {/* Burgundy wall accent left + cream gallery wall with 2 framed previews */}
+                <div className="relative flex flex-1 flex-col items-center justify-end overflow-hidden bg-linear-to-b from-[#eae1d6] via-[#f2ebe2] to-[#dfd3c4]">
+                  {/* Far burgundy accent wall on left */}
+                  <div aria-hidden className="absolute inset-y-0 left-0 w-[18%] bg-linear-to-b from-[#4a1126] to-[#340a1a] shadow-2xl" />
+                  {/* Burgundy pillar */}
+                  <div aria-hidden className="absolute inset-y-0 left-[18%] w-5 bg-linear-to-r from-[#5e1832] to-[#3d0e1f] shadow-lg sm:w-7" />
+                  {/* Gold baseboard */}
+                  <div aria-hidden className="absolute inset-x-0 bottom-[28%] h-2 bg-linear-to-r from-[#8f6e33] via-[#d9ba76] to-[#8f6e33]" />
+
+                  {/* Framed sample paintings hanging behind the couple */}
+                  <div className="pointer-events-none absolute top-[10%] flex w-full items-start justify-end gap-8 pr-6 sm:gap-14 sm:pr-20">
+                    {items.slice(0, 2).map((frame) => (
+                      <div
+                        key={frame.key}
+                        className="w-36 overflow-hidden rounded-sm border-4 border-[#c9a45c] bg-white p-1.5 shadow-[0_18px_40px_rgba(40,18,25,0.28)] sm:w-52"
+                      >
+                        <div className="aspect-[4/5] w-full overflow-hidden bg-[#2b1019]">
+                          {frame.url ? (
+                            <img src={frame.url} alt="" className="size-full object-cover" />
+                          ) : (
+                            <div className="flex size-full items-center justify-center">
+                              <Heart className="size-6 text-primary/70" />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Floor surface */}
+                  <div aria-hidden className="absolute inset-x-0 bottom-0 h-[28%] bg-linear-to-b from-[#f7f0e6] to-[#e9dece]" />
+
+                  {/* Kneeling tall man presenting red roses to short woman! */}
+                  <div className="relative z-10 mb-[14%] flex flex-col items-center sm:mb-[8%]">
+                    <MuseumCouple pose="kneel" className="scale-95 sm:scale-125" />
+                  </div>
+
+                  {/* Bottom action card */}
+                  <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3 bg-linear-to-t from-ink/85 via-ink/50 to-transparent px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-8 text-center">
+                    <p className="font-display text-xl italic text-foreground sm:text-2xl">
+                      “For the one who turned every day into a memory.”
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStage("corridor")}
+                      className="animate-glow inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-full bg-gold px-8 text-xs font-medium uppercase tracking-[0.26em] text-primary-foreground shadow-lg transition-opacity hover:opacity-95"
+                    >
+                      Walk through our gallery
+                      <ArrowRight className="animate-arrow-nudge size-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* === STAGE B: TRUE 3D PERSPECTIVE MUSEUM CORRIDOR === */}
+            {stage === "corridor" && (
+              <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#1b0a11]">
+                {/* Top floating controls */}
+                <div className="absolute inset-x-0 top-0 z-30 flex items-center justify-between px-4 pt-[max(0.9rem,env(safe-area-inset-top))] sm:px-6">
+                  <button
+                    type="button"
+                    onClick={() => setStage("intro")}
+                    className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-primary/40 bg-ink/80 px-4 text-xs uppercase tracking-[0.2em] text-foreground backdrop-blur-sm hover:border-primary hover:text-primary"
+                  >
+                    <ArrowLeft className="size-4" /> Intro
+                  </button>
+                  <span className="eyebrow rounded-full bg-ink/80 px-3.5 py-1.5 backdrop-blur-sm">
+                    {currentIdx + 1} / {items.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={exitMuseum}
+                    className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-full border border-border bg-ink/75 px-3.5 text-[0.65rem] uppercase tracking-[0.2em] text-muted-foreground backdrop-blur-sm hover:border-primary hover:text-primary"
+                  >
+                    <X className="size-3.5" /> Exit
+                  </button>
+                </div>
+
+                {/* === 3D PERSPECTIVE VIEWPORT === */}
+                <div
+                  className="relative flex h-full w-full items-center justify-center overflow-hidden"
+                  style={{ perspective: "920px", perspectiveOrigin: "50% 44%" }}
+                >
+                  <div
+                    className="relative h-0 w-0"
+                    style={{
+                      transformStyle: "preserve-3d",
+                      transform: `translate3d(${camTranslateX}px, 55px, ${camZ + 220}px) rotateY(${camRotateY}deg)`,
+                      transition: "transform 850ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    }}
+                  >
+                    {/* === CEILING === */}
+                    <div
+                      aria-hidden
+                      style={{
+                        position: "absolute",
+                        width: `${HALF_WIDTH * 2}px`,
+                        height: `${totalDepth}px`,
+                        left: `${-HALF_WIDTH}px`,
+                        top: `${-totalDepth / 2}px`,
+                        background: "linear-gradient(180deg, #1b0a10, #12060a)",
+                        transform: `translate3d(0, -250px, ${-totalDepth / 2 + 250}px) rotateX(90deg)`,
+                        borderLeft: "4px solid #c9a45c",
+                        borderRight: "4px solid #c9a45c",
+                      }}
+                    />
+
+                    {/* === FLOOR (Warm cream gallery marble) === */}
+                    <div
+                      aria-hidden
+                      style={{
+                        position: "absolute",
+                        width: `${HALF_WIDTH * 2}px`,
+                        height: `${totalDepth}px`,
+                        left: `${-HALF_WIDTH}px`,
+                        top: `${-totalDepth / 2}px`,
+                        background: "linear-gradient(180deg, #ede2d5 0%, #f5ece0 50%, #e4d6c4 100%)",
+                        transform: `translate3d(0, 210px, ${-totalDepth / 2 + 250}px) rotateX(-90deg)`,
+                        borderLeft: "8px solid #b89146",
+                        borderRight: "8px solid #b89146",
+                      }}
+                    />
+
+                    {/* === LEFT CREAM WALL === */}
+                    <div
+                      aria-hidden
+                      style={{
+                        position: "absolute",
+                        width: `${totalDepth}px`,
+                        height: "460px",
+                        left: `${-totalDepth / 2}px`,
+                        top: "-250px",
+                        background: "linear-gradient(180deg, #dfd4c7 0%, #efe6db 55%, #e3d6c6 100%)",
+                        transform: `translate3d(${-HALF_WIDTH}px, 0, ${-totalDepth / 2 + 250}px) rotateY(90deg)`,
+                        borderBottom: "10px solid #c29a4f",
+                      }}
+                    />
+
+                    {/* === RIGHT CREAM WALL === */}
+                    <div
+                      aria-hidden
+                      style={{
+                        position: "absolute",
+                        width: `${totalDepth}px`,
+                        height: "460px",
+                        left: `${-totalDepth / 2}px`,
+                        top: "-250px",
+                        background: "linear-gradient(180deg, #dfd4c7 0%, #efe6db 55%, #e3d6c6 100%)",
+                        transform: `translate3d(${HALF_WIDTH}px, 0, ${-totalDepth / 2 + 250}px) rotateY(-90deg)`,
+                        borderBottom: "10px solid #c29a4f",
+                      }}
+                    />
+
+                    {/* === FAR BURGUNDY DOORWAY LEADING TO "Do you love me?" ROOM === */}
+                    <div
+                      style={{
+                        position: "absolute",
+                        width: `${HALF_WIDTH * 2}px`,
+                        height: "460px",
+                        left: `${-HALF_WIDTH}px`,
+                        top: "-250px",
+                        background: "#4d1228",
+                        transform: `translate3d(0, 0, ${-totalDepth + 250}px)`,
+                        display: "flex",
+                        alignItems: "flex-end",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setStage("finale")}
+                        className="mb-0 flex h-[280px] w-[260px] cursor-pointer flex-col items-center justify-end border-x-8 border-t-8 border-[#c9a45c] bg-linear-to-b from-[#691936] via-[#c74f72] to-[#ee7595] pb-5 shadow-[0_0_60px_rgba(236,111,140,0.65)]"
+                      >
+                        <span className="rounded-full bg-ink/80 px-4 py-1.5 text-[0.65rem] font-medium uppercase tracking-[0.26em] text-primary">
+                          Final Room →
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* === HANGING BURGUNDY PILLARS & GOLD-FRAMED PORTRAITS === */}
+                    {items.map((item, i) => {
+                      const isLeft = i % 2 === 0;
+                      const zPos = -i * BAY_DEPTH - 80;
+                      const xWall = isLeft ? -HALF_WIDTH + 10 : HALF_WIDTH - 10;
+                      const rotY = isLeft ? 90 : -90;
+                      const isActive = i === currentIdx;
+
+                      return (
+                        <div key={item.key} style={{ transformStyle: "preserve-3d" }}>
+                          {/* Burgundy pillar next to each bay */}
+                          <div
+                            aria-hidden
+                            style={{
+                              position: "absolute",
+                              width: "34px",
+                              height: "460px",
+                              left: "-17px",
+                              top: "-250px",
+                              background: "linear-gradient(90deg, #3c0d1f, #601a34, #3c0d1f)",
+                              borderBottom: "14px solid #c9a45c",
+                              transform: `translate3d(${isLeft ? -HALF_WIDTH + 12 : HALF_WIDTH - 12}px, 0, ${
+                                zPos + 190
+                              }px) rotateY(${rotY}deg)`,
+                            }}
+                          />
+
+                          {/* Gold-framed photograph hanging on the 3D wall */}
+                          <div
+                            style={{
+                              position: "absolute",
+                              width: "240px",
+                              height: "300px",
+                              left: "-120px",
+                              top: "-185px",
+                              transform: `translate3d(${xWall}px, 0, ${zPos}px) rotateY(${rotY}deg)`,
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isActive && item.url) setLightboxIdx(i);
+                                else goTo(i);
+                              }}
+                              className={`relative block size-full cursor-pointer overflow-hidden border-[8px] bg-white p-2 shadow-[0_18px_45px_rgba(0,0,0,0.45)] transition-all duration-300 ${
+                                isActive ? "border-[#e6cb86] ring-4 ring-primary/40" : "border-[#b89249]"
+                              }`}
+                            >
+                              {item.url ? (
+                                <img src={item.url} alt={item.caption || `Memory ${i + 1}`} className="size-full object-cover" />
+                              ) : (
+                                <div className="flex size-full items-center justify-center bg-[#2e101a]">
+                                  <Heart className="size-8 text-primary/70" />
+                                </div>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tall man & short woman standing/walking in foreground admiring the active painting! */}
+                  <div className="pointer-events-none absolute bottom-[18%] left-1/2 z-10 -translate-x-1/2">
+                    <MuseumCouple
+                      pose="walk-away"
+                      walking={moving}
+                      hasBouquet={true}
+                      className="scale-[0.82] sm:scale-100"
+                    />
+                  </div>
+                </div>
+
+                {/* === BOTTOM SUBTITLE BAR & NAVIGATION (matches Screenshot 4!) === */}
+                <div className="absolute inset-x-0 bottom-0 z-30 flex flex-col items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  {/* Dark translucent museum subtitle plaque */}
+                  <div className="w-full max-w-xl rounded-md bg-ink/85 px-5 py-3 text-center shadow-xl backdrop-blur-md">
+                    <p className="font-display text-sm italic text-primary sm:text-base">
+                      Memory {String(currentIdx + 1).padStart(2, "0")}
+                    </p>
+                    <p className="mt-0.5 font-display text-lg italic leading-snug text-foreground sm:text-xl">
+                      {activeItem?.caption || "Every little moment with you becomes a story I treasure forever."}
+                    </p>
+                  </div>
+
+                  {/* Smooth navigation controls */}
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      disabled={currentIdx === 0}
+                      onClick={() => goTo(Math.max(0, currentIdx - 1))}
+                      className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-full border border-primary/35 bg-ink/85 px-4 text-xs uppercase tracking-[0.2em] text-foreground backdrop-blur-sm transition-colors hover:border-primary disabled:opacity-40"
+                    >
+                      <ChevronLeft className="size-4" /> Prev
+                    </button>
+
+                    {activeItem?.url && (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIdx(currentIdx)}
+                        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-primary/45 bg-card/90 px-4 text-xs uppercase tracking-[0.2em] text-primary backdrop-blur-sm hover:border-primary"
+                      >
+                        <Expand className="size-3.5" /> View photo
+                      </button>
+                    )}
+
+                    {currentIdx < items.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => goTo(currentIdx + 1)}
+                        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-gold px-5 text-xs font-medium uppercase tracking-[0.22em] text-primary-foreground shadow-lg hover:opacity-95"
+                      >
+                        Next <ChevronRight className="size-4" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setStage("finale")}
+                        className="animate-glow inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-gold px-5 text-xs font-medium uppercase tracking-[0.22em] text-primary-foreground shadow-lg hover:opacity-95"
+                      >
+                        Final room <ArrowRight className="size-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* === STAGE C: CANDLELIT "Do you love me?" ROOM + FROSTED LETTER === */}
+            {stage === "finale" && (
+              <LoveQuestionRoom
+                secretNote={secretNote}
+                onBackToGallery={() => setStage("corridor")}
+                onExit={exitMuseum}
+              />
+            )}
+          </div>,
+          document.body,
+        )
+      : null;
+
+  /* === CLOSED ENTRANCE CARD ON THE MAIN PAGE === */
+  return (
+    <>
       <div className="mx-auto max-w-2xl">
         <button
           type="button"
-          onClick={() => {
-            setEntered(true);
-            setStatusNote("Tap any framed memory — we'll walk over together");
-          }}
-          className="group relative flex w-full cursor-pointer flex-col items-center overflow-hidden rounded-3xl border border-primary/40 bg-linear-to-b from-card/90 via-card/70 to-ink/90 px-6 pb-8 pt-10 text-center shadow-luxe backdrop-blur-md transition-all duration-500 hover:border-primary/75"
+          onClick={enterMuseum}
+          className="group relative flex w-full cursor-pointer flex-col items-center overflow-hidden rounded-3xl border border-primary/40 bg-linear-to-b from-[#efe7dd]/15 via-card/80 to-ink/95 px-6 pb-8 pt-10 text-center shadow-luxe backdrop-blur-md transition-all duration-500 hover:border-primary/80"
         >
-          {/* Soft museum overhead spotlight */}
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-radial from-primary/18 via-transparent to-transparent"
+            className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-radial from-primary/20 via-transparent to-transparent"
           />
-
-          <p className="eyebrow">Private exhibition</p>
+          <p className="eyebrow">Private 3D exhibition</p>
           <h3 className="mt-2 font-queen text-3xl font-medium italic tracking-wide text-gold sm:text-4xl">
-            Walk through our memories
+            Step inside our museum
           </h3>
           <p className="mt-2 max-w-md text-sm text-muted-foreground">
-            Step inside our little gallery together — tap any framed picture and watch us walk right up to it.
+            Walk with us through a 3D gallery of our favourite memories — with a special surprise waiting at the end.
           </p>
 
-          {/* Animated tall man & short woman standing by the entrance */}
           <div className="relative mt-6 flex w-full max-w-xs items-end justify-center border-b border-primary/25 pb-2">
-            <AnimatedCouple walking={false} facingLeft={false} reaction="heart" showReaction={true} />
+            <MuseumCouple pose="kneel" className="scale-[0.82]" />
           </div>
 
-          <span className="animate-glow mt-7 inline-flex h-13 items-center gap-3 rounded-full bg-gold px-8 text-xs font-medium uppercase tracking-[0.26em] text-primary-foreground transition-opacity group-hover:opacity-95">
-            Enter our gallery
+          <span className="animate-glow mt-6 inline-flex h-13 items-center gap-3 rounded-full bg-gold px-8 text-xs font-medium uppercase tracking-[0.26em] text-primary-foreground transition-opacity group-hover:opacity-95">
+            Enter our 3D gallery
             <ArrowRight className="animate-arrow-nudge size-4" />
           </span>
         </button>
       </div>
-    );
-  }
 
-  /* === 2. INSIDE THE REAL INTERACTIVE GALLERY HALL === */
-  return (
-    <>
-      <div className="animate-rise relative overflow-hidden rounded-3xl border border-primary/35 bg-linear-to-b from-ink via-[#220e14] to-ink shadow-luxe">
-        {/* Top bar inside the museum */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/15 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-[0.24em] text-primary">
-            <Heart className="size-3.5 fill-primary" />
-            <span>{statusNote}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => scrollHall(-1)}
-              aria-label="Walk left"
-              className="flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollHall(1)}
-              aria-label="Walk right"
-              className="flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card/70 text-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              <ChevronRight className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                clearTimers();
-                setEntered(false);
-              }}
-              className="ml-1 rounded-full border border-border px-3 py-1.5 text-[0.65rem] uppercase tracking-[0.2em] text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              Exit
-            </button>
-          </div>
-        </div>
-
-        {/* Scrollable museum wall + floor track */}
-        <div
-          ref={hallRef}
-          className="relative overflow-x-auto scroll-smooth [scrollbar-width:thin]"
-        >
-          <div className="relative flex w-max min-w-full items-start gap-8 px-10 pb-36 pt-10 sm:gap-12 sm:px-14 sm:pt-12">
-            {/* Soft museum wall floor line */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-24 h-px bg-linear-to-r from-transparent via-primary/40 to-transparent"
-            />
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-ink via-[#1c0a10] to-[#260f16]/80"
-            />
-
-            {/* Framed gallery artworks */}
-            {frames.map((frame, i) => {
-              const isSelected = coupleIndex === i;
-              return (
-                <div
-                  key={frame.key}
-                  ref={(node) => {
-                    frameRefs.current[i] = node;
-                  }}
-                  className="relative flex w-60 shrink-0 flex-col items-center sm:w-64"
-                >
-                  {/* Overhead museum spotlight cone */}
-                  <div
-                    aria-hidden
-                    className={`pointer-events-none absolute -top-10 h-16 w-40 rounded-full blur-2xl transition-opacity duration-500 ${
-                      isSelected ? "bg-primary/35 opacity-100" : "bg-primary/20 opacity-50"
-                    }`}
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => walkToAndOpen(i, Boolean(frame.url))}
-                    className={`group relative w-full cursor-pointer rounded-xl border-2 bg-[#14070b] p-2.5 shadow-[0_24px_48px_-20px_rgba(0,0,0,0.85)] transition-all duration-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      isSelected
-                        ? "border-primary/80 -translate-y-1 shadow-[0_0_28px_rgba(218,186,118,0.22)]"
-                        : "border-primary/30 hover:border-primary/65"
-                    }`}
-                  >
-                    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg bg-card/60">
-                      {frame.url ? (
-                        <img
-                          src={frame.url}
-                          alt={frame.caption || `Our memory ${i + 1}`}
-                          loading="lazy"
-                          className="size-full object-cover transition-transform duration-700 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
-                          <Heart className="size-5 text-primary/60" />
-                          <span className="text-[0.6rem] uppercase tracking-[0.3em]">Memory {i + 1}</span>
-                        </div>
-                      )}
-                    </div>
-                  </button>
-
-                  {/* Tiny museum plaque beneath each frame */}
-                  <div className="mt-3 min-h-10 max-w-[92%] rounded-xl border border-primary/20 bg-ink/70 px-3 py-1.5 text-center backdrop-blur-sm">
-                    <p className="text-[0.6rem] uppercase tracking-[0.28em] text-primary/80">
-                      {String(i + 1).padStart(2, "0")}
-                    </p>
-                    {frame.caption && (
-                      <p className="mt-0.5 line-clamp-2 font-display text-sm italic leading-snug text-foreground/90">
-                        {frame.caption}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* The animated tall man & short woman walking right along the gallery floor! */}
-            <div
-              className="pointer-events-none absolute bottom-3 z-10 -translate-x-1/2"
-              style={{
-                left: `${coupleX}px`,
-                transition: walking ? "left 780ms cubic-bezier(0.22, 1, 0.36, 1)" : "left 300ms ease",
-              }}
-            >
-              <AnimatedCouple
-                walking={walking}
-                facingLeft={facingLeft}
-                reaction={reaction}
-                showReaction={showReaction}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {lightbox}
+      {museumPortal}
+      {lightboxPortal}
     </>
   );
 }
