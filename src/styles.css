@@ -62,6 +62,11 @@
   --animate-eq-bar: eq-bar 0.9s ease-in-out infinite;
   --animate-seal-burst: seal-burst 1.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   --animate-fly-post: fly-post 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  --animate-arrow-nudge: arrow-nudge 1.6s ease-in-out infinite;
+  --animate-couple-bob: couple-bob 0.36s ease-in-out infinite;
+  --animate-leg-swing-a: leg-swing-a 0.36s ease-in-out infinite;
+  --animate-leg-swing-b: leg-swing-b 0.36s ease-in-out infinite;
+  --animate-reaction-pop: reaction-pop 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 
   @keyframes float-up {
     0% { transform: translateY(0) rotate(0deg) scale(0.8); opacity: 0; }
@@ -90,6 +95,27 @@
     22% { transform: translate(0, 12px) scale(0.92) rotate(-4deg); opacity: 1; }
     45% { transform: translate(18px, -16px) scale(1.04) rotate(8deg); opacity: 1; }
     100% { transform: translate(220px, -260px) scale(0.32) rotate(24deg); opacity: 0; }
+  }
+  @keyframes arrow-nudge {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(6px); }
+  }
+  @keyframes couple-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+  @keyframes leg-swing-a {
+    0%, 100% { transform: rotate(-14deg); }
+    50% { transform: rotate(14deg); }
+  }
+  @keyframes leg-swing-b {
+    0%, 100% { transform: rotate(14deg); }
+    50% { transform: rotate(-14deg); }
+  }
+  @keyframes reaction-pop {
+    0% { transform: translate(-50%, 6px) scale(0.5); opacity: 0; }
+    25% { transform: translate(-50%, -18px) scale(1.1); opacity: 1; }
+    100% { transform: translate(-50%, -56px) scale(0.95); opacity: 0; }
   }
 }
 
