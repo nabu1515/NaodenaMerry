@@ -366,7 +366,7 @@ function Index() {
       </Section>
 
       <Section eyebrow="Our memories" title="Moments I keep">
-        <Gallery photos={photos.gallery} />
+        <Gallery photos={photos.gallery} secretNote={secretNote} />
         {photos.gallery.length > 0 && (
           <p className="mt-5 text-center text-xs uppercase tracking-[0.26em] text-muted-foreground">
             Tap any photo to open it full screen
