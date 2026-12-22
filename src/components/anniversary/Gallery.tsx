@@ -115,10 +115,11 @@ export function Gallery({
   const activeSide: "left" | "right" = currentIdx % 2 === 0 ? "left" : "right";
   const totalDepth = items.length * BAY_DEPTH + 420;
 
-  // 3D camera glides forward down the hall and gently turns toward the active painting's wall
-  const camZ = currentIdx * BAY_DEPTH + 120;
-  const camRotateY = activeSide === "left" ? -14 : 14;
-  const camTranslateX = activeSide === "left" ? 95 : -95;
+  // True FPS-style 3D camera: rotates around the viewer's eyes toward the active wall painting
+  // so the couple always stands naturally grounded on the floor facing the artwork.
+  const camZ = currentIdx * BAY_DEPTH - 20;
+  const camRotateY = activeSide === "left" ? 20 : -20;
+  const camTranslateX = activeSide === "left" ? 75 : -75;
 
   const activeLightboxPhoto = lightboxIdx !== null ? displayPhotos[lightboxIdx] : null;
   const activeLightboxCaption = (activeLightboxPhoto?.caption ?? "").trim();
@@ -303,14 +304,14 @@ export function Gallery({
                 {/* === 3D PERSPECTIVE VIEWPORT === */}
                 <div
                   className="relative flex h-full w-full items-center justify-center overflow-hidden"
-                  style={{ perspective: "920px", perspectiveOrigin: "50% 44%" }}
+                  style={{ perspective: "1050px", perspectiveOrigin: "50% 46%" }}
                 >
                   <div
                     className="relative h-0 w-0"
                     style={{
                       transformStyle: "preserve-3d",
-                      transform: `translate3d(${camTranslateX}px, 55px, ${camZ + 220}px) rotateY(${camRotateY}deg)`,
-                      transition: "transform 850ms cubic-bezier(0.22, 1, 0.36, 1)",
+                      transform: `rotateY(${camRotateY}deg) translate3d(${camTranslateX}px, 42px, ${camZ + 260}px)`,
+                      transition: "transform 900ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }}
                   >
                     {/* === CEILING === */}
@@ -463,8 +464,13 @@ export function Gallery({
                     })}
                   </div>
 
-                  {/* Tall man & short woman standing/walking in foreground admiring the active painting! */}
-                  <div className="pointer-events-none absolute bottom-[18%] left-1/2 z-10 -translate-x-1/2">
+                  {/* Tall man & short woman grounded naturally in front of the active painting */}
+                  <div
+                    className="pointer-events-none absolute bottom-[21%] left-1/2 z-10 transition-transform duration-700 ease-out sm:bottom-[19%]"
+                    style={{
+                      transform: `translateX(${activeSide === "left" ? "-62%" : "-38%"})`,
+                    }}
+                  >
                     <MuseumCouple
                       pose="walk-away"
                       walking={moving}
