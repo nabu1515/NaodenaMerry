@@ -47,7 +47,7 @@ type CoupleState = {
   lookAt: "center" | "left" | "right";
 };
 
-const BAY_DEPTH = 440;
+const BAY_DEPTH = 540;
 const HALF_WIDTH = 340;
 const FRAME_WALL_INSET = 28;
 // Comfortable viewing distance in front of the active wall (NOT on the far opposite wall)
@@ -679,14 +679,16 @@ export function Gallery({
                             aria-hidden
                             style={{
                               position: "absolute",
-                              width: "34px",
+                              width: "26px",
                               height: "460px",
-                              left: "-17px",
+                              left: "-13px",
                               top: "-250px",
                               background: "linear-gradient(90deg, #3c0d1f, #601a34, #3c0d1f)",
                               borderBottom: "14px solid #c9a45c",
-                              transform: `translate3d(${isLeft ? -HALF_WIDTH + 12 : HALF_WIDTH - 12}px, 0, ${
-                                st.frameZ + 195
+                              backfaceVisibility: "hidden",
+                              WebkitBackfaceVisibility: "hidden",
+                              transform: `translate3d(${isLeft ? -HALF_WIDTH + 4 : HALF_WIDTH - 4}px, 0, ${
+                                st.frameZ + 270
                               }px) rotateY(${rotY}deg)`,
                             }}
                           />
