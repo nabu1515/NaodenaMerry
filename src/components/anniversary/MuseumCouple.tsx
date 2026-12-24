@@ -214,3 +214,97 @@ export function MuseumCouple({
     </svg>
   );
 }
+
+/** Tall man standing and waiting inside the cinema holding the red rose bouquet. */
+export function SoloManWaiting({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      width="104"
+      height="196"
+      viewBox="0 0 104 196"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={`select-none overflow-visible drop-shadow-[0_12px_18px_rgba(0,0,0,0.5)] ${className}`}
+      aria-hidden
+    >
+      <ellipse cx="52" cy="184" rx="28" ry="6.5" fill="rgba(0,0,0,0.42)" />
+      <path d="M38 112 L35 176" stroke="#15131a" strokeWidth="17" strokeLinecap="round" />
+      <path d="M60 112 L63 176" stroke="#1e1b24" strokeWidth="17" strokeLinecap="round" />
+      <ellipse cx="36" cy="180" rx="10" ry="5" fill="#f7f5f2" />
+      <ellipse cx="63" cy="180" rx="10" ry="5" fill="#ffffff" />
+      <path d="M28 58 C28 46, 72 46, 72 58 L69 116 L31 116 Z" fill="#f8f6f2" />
+      <path d="M50 58 L50 112" stroke="#e4ded6" strokeWidth="1.5" />
+      <path d="M66 52 L34 108" stroke="#18151d" strokeWidth="4.8" />
+      <rect x="25" y="96" width="15" height="22" rx="4" fill="#18151d" />
+      <circle cx="50" cy="34" r="14.5" fill="#1b1820" />
+      <path d="M36 36 C33 20, 67 18, 64 36" fill="#221e28" />
+      <ellipse cx="50" cy="48" rx="6" ry="3.5" fill="#e8c7b2" />
+      <path d="M69 64 Q80 82 78 96" stroke="#f8f6f2" strokeWidth="9.5" strokeLinecap="round" />
+      <g transform="translate(66, 72)">
+        <polygon points="4,22 20,22 15,38 9,38" fill="#d8c3a5" />
+        <circle cx="5" cy="17" r="5.5" fill="#be2646" />
+        <circle cx="12" cy="13" r="6.5" fill="#d43054" />
+        <circle cx="19" cy="18" r="5.5" fill="#b82141" />
+        <circle cx="10" cy="19" r="4.5" fill="#e04868" />
+      </g>
+    </svg>
+  );
+}
+
+/** Short woman walking alone down the cinema aisle toward him. */
+export function SoloWomanWalking({
+  walking = true,
+  className = "",
+}: {
+  walking?: boolean;
+  className?: string;
+}) {
+  return (
+    <svg
+      width="86"
+      height="196"
+      viewBox="0 0 86 196"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={`select-none overflow-visible drop-shadow-[0_12px_18px_rgba(0,0,0,0.5)] ${
+        walking ? "animate-couple-bob" : ""
+      } ${className}`}
+      aria-hidden
+    >
+      <ellipse cx="43" cy="184" rx="22" ry="5.5" fill="rgba(0,0,0,0.38)" />
+      <path
+        d="M34 118 L30 176"
+        stroke="#4b5568"
+        strokeWidth="15"
+        strokeLinecap="round"
+        style={{ transformOrigin: "34px 118px" }}
+        className={walking ? "animate-leg-swing-b" : ""}
+      />
+      <path
+        d="M52 118 L56 176"
+        stroke="#59647a"
+        strokeWidth="15"
+        strokeLinecap="round"
+        style={{ transformOrigin: "52px 118px" }}
+        className={walking ? "animate-leg-swing-a" : ""}
+      />
+      <ellipse cx="31" cy="180" rx="9" ry="4.5" fill="#ffffff" />
+      <ellipse cx="56" cy="180" rx="9" ry="4.5" fill="#f3f1ed" />
+      <path d="M27 78 C27 69, 60 69, 60 78 L61 120 L26 120 Z" fill="#f5ede4" />
+      <path d="M28 84 Q22 98 24 112" stroke="#f5ede4" strokeWidth="8" strokeLinecap="round" />
+      <path d="M59 84 Q65 98 63 112" stroke="#f5ede4" strokeWidth="8" strokeLinecap="round" />
+      <circle cx="43" cy="56" r="12.5" fill="#c97489" />
+      <path
+        d="M29 58 C27 42, 60 42, 58 58 C61 74, 61 94, 54 108 C47 112, 38 112, 32 108 C25 94, 26 74, 29 58 Z"
+        fill="#c97489"
+      />
+      <path
+        d="M35 62 Q33 82 36 102 M44 58 Q42 84 44 106 M52 62 Q55 82 51 102"
+        stroke="#a8566b"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <circle cx="52" cy="54" r="3" fill="#f0d799" />
+    </svg>
+  );
+}
