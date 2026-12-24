@@ -119,35 +119,40 @@ function computeCameraPose(
     ? clamp(safeW * 2.15, 760, 960)
     : clamp(safeW * 0.92, 980, 1220);
 
-  // Phase 1 (Walk): Follow straight behind the couple down the corridor center with zero drift.
+  // Phase 1 (Walk): Camera follows directly behind the couple down the center corridor.
   if (coupleState.walking || coupleState.lookAt === "center") {
+    const camZ = coupleState.z + (isPortrait ? 460 : 390);
     return {
       perspective,
       originY: isPortrait ? 43 : 45,
       pitch: -1,
       yaw: 0,
       tx: 0,
-      ty: isPortrait ? 42 : 18,
-      tz: -coupleState.z - (isPortrait ? 490 : 410),
+      ty: isPortrait ? 44 : 20,
+      tz: -camZ,
     };
   }
 
-  // Phase 2 (Pause & View): Move closer to the active picture right behind their shoulder.
-  const rawYaw = s.side === "left" ? (isPortrait ? 12 : 16) : isPortrait ? -12 : -16;
-  const yaw = clamp(rawYaw, isPortrait ? -13 : -18, isPortrait ? 13 : 18);
-  const pitch = clamp(isPortrait ? -3 : -2, -6, 6);
+  // Phase 2 (Stop & View): Swing viewer's camera WITH the couple to face the wall painting!
+  // Right-hand rule around CSS +Y (down):
+  // - Looking toward LEFT wall (-X) requires NEGATIVE rotateY (e.g. -60deg).
+  // - Looking toward RIGHT wall (+X) requires POSITIVE rotateY (e.g. +60deg).
+  const isLeft = s.side === "left";
+  const yaw = isLeft ? (isPortrait ? -56 : -60) : isPortrait ? 56 : 60;
+  const pitch = isPortrait ? -2 : -1;
 
-  const shoulderOffsetX = s.side === "left" ? (isPortrait ? 68 : 96) : isPortrait ? -68 : -96;
-  const viewDist = isPortrait ? 495 : 410;
+  // Place camera across the corridor behind the couple looking directly into the painting.
+  const camWorldX = isLeft ? (isPortrait ? 165 : 120) : isPortrait ? -165 : -120;
+  const camWorldZ = s.frameZ + (isPortrait ? 270 : 220);
 
   return {
     perspective,
-    originY: isPortrait ? 42 : 44,
+    originY: isPortrait ? 43 : 45,
     pitch,
     yaw,
-    tx: shoulderOffsetX,
-    ty: isPortrait ? 48 : 22,
-    tz: -s.frameZ - viewDist,
+    tx: -camWorldX,
+    ty: isPortrait ? 46 : 24,
+    tz: -camWorldZ,
   };
 }
 
@@ -556,7 +561,7 @@ export function Gallery({
                       transform: `rotateX(${cameraPose.pitch}deg) rotateY(${cameraPose.yaw}deg) translate3d(${cameraPose.tx}px, ${cameraPose.ty}px, ${cameraPose.tz}px)`,
                       transition: couple.walking
                         ? "transform 580ms cubic-bezier(0.22, 1, 0.36, 1)"
-                        : "transform 440ms cubic-bezier(0.22, 1, 0.36, 1)",
+                        : "transform 680ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }}
                   >
                     {/* CEILING */}
@@ -732,7 +737,7 @@ export function Gallery({
                         transform: `translate3d(${couple.x}px, 0, ${couple.z}px) rotateY(${-cameraPose.yaw}deg) rotateX(${-cameraPose.pitch}deg)`,
                         transition: couple.walking
                           ? "transform 580ms cubic-bezier(0.22, 1, 0.36, 1)"
-                          : "transform 440ms cubic-bezier(0.22, 1, 0.36, 1)",
+                          : "transform 680ms cubic-bezier(0.22, 1, 0.36, 1)",
                       }}
                     >
                       <MuseumCouple
