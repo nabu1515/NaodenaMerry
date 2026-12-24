@@ -11,7 +11,7 @@ export function MuseumCouple({
   lookAt = "center",
   className = "",
 }: {
-  pose: "kneel" | "walk-away" | "side-view";
+  pose: "kneel" | "walk-away" | "side-view" | "view-photo";
   walking?: boolean;
   hasBouquet?: boolean;
   lookAt?: "center" | "left" | "right";
@@ -98,6 +98,117 @@ export function MuseumCouple({
             strokeWidth="3"
             strokeLinecap="round"
           />
+        </g>
+      </svg>
+    );
+  }
+
+  // True upright 3/4 side-profile pose: BOTH bodies & faces turn cleanly to watch the wall photo!
+  // Drawn facing RIGHT; mirrored horizontally via scaleX(-1) when lookAt === "left".
+  if (pose === "view-photo" && (lookAt === "left" || lookAt === "right")) {
+    const faceLeft = lookAt === "left";
+    return (
+      <svg
+        width="176"
+        height="196"
+        viewBox="0 0 176 196"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className={`select-none overflow-visible drop-shadow-[0_12px_18px_rgba(0,0,0,0.42)] ${className}`}
+        style={{
+          transform: faceLeft ? "scaleX(-1)" : "scaleX(1)",
+          transition: "transform 300ms ease",
+        }}
+        aria-hidden
+      >
+        {/* Floor shadows */}
+        <ellipse cx="62" cy="184" rx="28" ry="6.5" fill="rgba(25,10,16,0.3)" />
+        <ellipse cx="106" cy="184" rx="24" ry="6" fill="rgba(25,10,16,0.26)" />
+
+        {/* === TALL MAN (profile facing RIGHT, looking up toward the wall photo) === */}
+        <g>
+          {/* Legs in slight relaxed stance facing right */}
+          <path d="M56 112 L50 176" stroke="#15131a" strokeWidth="16" strokeLinecap="round" />
+          <path d="M64 112 L72 176" stroke="#221f28" strokeWidth="16" strokeLinecap="round" />
+          {/* Right-facing sneakers */}
+          <path d="M44 176 Q54 174 63 180 L45 182 Z" fill="#f2f0ec" />
+          <path d="M65 176 Q78 174 86 180 L66 182 Z" fill="#ffffff" />
+
+          {/* White button-down shirt torso (profile) */}
+          <path d="M46 58 C46 48, 72 48, 74 58 L72 116 L48 116 Z" fill="#f8f6f2" />
+          {/* Shirt collar + shadow */}
+          <path d="M66 52 L74 62" stroke="#dfd8cf" strokeWidth="2" />
+          {/* Black crossbody bag & strap */}
+          <path d="M54 52 L68 110" stroke="#18151d" strokeWidth="4.6" />
+          <rect x="38" y="92" width="16" height="22" rx="4" fill="#18151d" />
+          {/* Arm gently reaching forward to hold her hand */}
+          <path d="M68 68 Q82 86 88 102" stroke="#f8f6f2" strokeWidth="9.5" strokeLinecap="round" />
+          <circle cx="89" cy="103" r="4" fill="#eccab4" />
+
+          {/* Head turned in profile facing RIGHT and tilted gently UP toward the painting! */}
+          <g style={{ transformOrigin: "62px 46px", transform: "rotate(-10deg)" }}>
+            <circle cx="62" cy="34" r="13.5" fill="#efd0bc" />
+            {/* Profile nose + chin pointing RIGHT */}
+            <path d="M74 30 L79 36 L74 39 L73 43 L66 44" fill="#efd0bc" />
+            {/* Eye looking up-right at photo */}
+            <circle cx="71" cy="32" r="1.8" fill="#1b1820" />
+            {/* Soft smile */}
+            <path d="M70 40 Q73 41 75 39" stroke="#9e6d5a" strokeWidth="1.5" strokeLinecap="round" />
+            {/* Messy black hair wrapping back & top */}
+            <path
+              d="M48 38 C46 20, 68 16, 75 26 C68 23, 59 26, 56 38 C53 43, 50 43, 48 38 Z"
+              fill="#19161d"
+            />
+          </g>
+        </g>
+
+        {/* === SHORT WOMAN (right beside him, profile facing RIGHT, looking UP at the photo!) === */}
+        <g>
+          {/* Wide-leg blue-grey jeans */}
+          <path d="M100 118 L96 176" stroke="#4b5568" strokeWidth="14.5" strokeLinecap="round" />
+          <path d="M106 118 L113 176" stroke="#5b667d" strokeWidth="14.5" strokeLinecap="round" />
+          {/* Right-facing sneakers */}
+          <path d="M90 176 Q100 174 108 180 L91 182 Z" fill="#f3f1ed" />
+          <path d="M106 176 Q117 174 125 180 L107 182 Z" fill="#ffffff" />
+
+          {/* Cream blouse torso (profile) */}
+          <path d="M94 78 C94 69, 116 69, 117 78 L116 120 L95 120 Z" fill="#f5ede4" />
+          {/* Arm reaching back to hold his hand */}
+          <path d="M98 85 Q92 96 89 103" stroke="#f5ede4" strokeWidth="8" strokeLinecap="round" />
+
+          {/* Holding red rose bouquet in front of her toward the painting */}
+          {hasBouquet && (
+            <g transform="translate(114, 72) rotate(12)">
+              <polygon points="4,20 18,20 13,35 8,35" fill="#d8c3a5" />
+              <circle cx="5" cy="15" r="5" fill="#be2646" />
+              <circle cx="11" cy="11" r="6" fill="#d43054" />
+              <circle cx="17" cy="16" r="5" fill="#b82141" />
+              <circle cx="10" cy="17" r="4" fill="#e04868" />
+            </g>
+          )}
+
+          {/* Head in profile facing RIGHT and tilted UP toward the painting! */}
+          <g style={{ transformOrigin: "105px 68px", transform: "rotate(-12deg)" }}>
+            <circle cx="105" cy="56" r="11.5" fill="#f3d6c4" />
+            {/* Profile nose pointing RIGHT */}
+            <path d="M115 53 L120 58 L115 61 L114 64 L108 65" fill="#f3d6c4" />
+            {/* Eye looking up-right at photo */}
+            <circle cx="113" cy="54" r="1.6" fill="#2c161e" />
+            {/* Soft blush & smile */}
+            <circle cx="111" cy="59" r="2.2" fill="#e894a8" opacity="0.55" />
+            {/* Flowing wavy rose-pink hair cascading down back */}
+            <path
+              d="M93 58 C91 42, 112 40, 115 49 C108 48, 102 52, 101 64 C99 78, 97 96, 89 108 C83 96, 85 74, 93 58 Z"
+              fill="#c97489"
+            />
+            <path
+              d="M95 62 Q92 80 90 98"
+              stroke="#a8566b"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+            <circle cx="96" cy="51" r="2.6" fill="#f0d799" />
+          </g>
         </g>
       </svg>
     );
