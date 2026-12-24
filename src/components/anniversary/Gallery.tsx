@@ -43,15 +43,15 @@ type CameraPose = {
 type CoupleState = {
   x: number;
   z: number;
-  yaw: number;
-  tiltX: number;
   walking: boolean;
+  lookAt: "center" | "left" | "right";
 };
 
 const BAY_DEPTH = 440;
 const HALF_WIDTH = 340;
 const FRAME_WALL_INSET = 12;
-const COUPLE_WALL_CLEARANCE = 165; // keeps couple clear of baseboard and away from blocking frame
+// Comfortable viewing distance in front of the active wall (NOT on the far opposite wall)
+const COUPLE_VIEW_OFFSET_X = 125;
 
 const FALLBACK_STATION: MemoryStation = {
   index: 0,
@@ -60,9 +60,9 @@ const FALLBACK_STATION: MemoryStation = {
   frameY: -35,
   frameZ: -80,
   wallNormalX: 1,
-  coupleX: -HALF_WIDTH + COUPLE_WALL_CLEARANCE,
-  coupleZ: 15,
-  coupleYaw: 52,
+  coupleX: -COUPLE_VIEW_OFFSET_X,
+  coupleZ: 36,
+  coupleYaw: 0,
 };
 
 const FALLBACK_CAMERA: CameraPose = {
@@ -98,9 +98,9 @@ function buildStation(index: number): MemoryStation {
     frameY: -35,
     frameZ,
     wallNormalX,
-    coupleX: side === "left" ? -HALF_WIDTH + COUPLE_WALL_CLEARANCE : HALF_WIDTH - COUPLE_WALL_CLEARANCE,
-    coupleZ: frameZ + 96,
-    coupleYaw: side === "left" ? 54 : -54,
+    coupleX: side === "left" ? -COUPLE_VIEW_OFFSET_X : COUPLE_VIEW_OFFSET_X,
+    coupleZ: frameZ + 116,
+    coupleYaw: 0,
   };
 }
 
@@ -119,21 +119,21 @@ function computeCameraPose(
     ? clamp(safeW * 2.15, 760, 960)
     : clamp(safeW * 0.92, 980, 1220);
 
-  const rawYaw = s.side === "left" ? (isPortrait ? 12 : 17) : isPortrait ? -12 : -17;
-  const yaw = clamp(rawYaw, isPortrait ? -13 : -20, isPortrait ? 13 : 20);
-  const pitch = clamp(isPortrait ? -4 : -2, -8, 6);
+  // Camera follows slightly to the opposite side of the couple (over-the-shoulder 3/4 perspective)
+  const rawYaw = s.side === "left" ? (isPortrait ? 9 : 13) : isPortrait ? -9 : -13;
+  const yaw = clamp(rawYaw, isPortrait ? -11 : -16, isPortrait ? 11 : 16);
+  const pitch = clamp(isPortrait ? -3 : -2, -6, 6);
 
-  // 3/4 lookAt offset derived from frame world position and inward wall normal
-  const lookX = s.frameX + s.wallNormalX * (isPortrait ? 145 : 120);
-  const viewDist = isPortrait ? 620 : 510;
+  const shoulderOffsetX = s.side === "left" ? (isPortrait ? 48 : 74) : isPortrait ? -48 : -74;
+  const viewDist = isPortrait ? 640 : 520;
 
   return {
     perspective,
-    originY: isPortrait ? 40 : 44,
+    originY: isPortrait ? 42 : 44,
     pitch,
     yaw,
-    tx: -lookX * (isPortrait ? 0.56 : 0.62),
-    ty: isPortrait ? 48 : 20,
+    tx: shoulderOffsetX,
+    ty: isPortrait ? 52 : 24,
     tz: -s.frameZ - viewDist,
   };
 }
@@ -171,18 +171,16 @@ export function Gallery({
   const [couple, setCouple] = useState<CoupleState>({
     x: initialStation.coupleX,
     z: initialStation.coupleZ,
-    yaw: initialStation.coupleYaw,
-    tiltX: -6,
     walking: false,
+    lookAt: initialStation.side,
   });
 
   const lastValidCameraRef = useRef<CameraPose>(FALLBACK_CAMERA);
   const lastValidCoupleRef = useRef<CoupleState>({
     x: initialStation.coupleX,
     z: initialStation.coupleZ,
-    yaw: initialStation.coupleYaw,
-    tiltX: -6,
     walking: false,
+    lookAt: initialStation.side,
   });
   const walkTimerRef = useRef<number | null>(null);
   const frameRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -226,32 +224,29 @@ export function Gallery({
       const myToken = navTokenRef.current;
 
       try {
-        // Phase 1: Walk smoothly along corridor floor toward the station
-        const walkingYaw = target.side === "left" ? 18 : -18;
+        // Phase 1 (Walk): Move smoothly along the corridor center path (x = 0) to the next memory's Z
         const walkPose: CoupleState = {
-          x: target.coupleX,
+          x: 0,
           z: target.coupleZ,
-          yaw: walkingYaw,
-          tiltX: 0,
           walking: true,
+          lookAt: "center",
         };
         setCouple(walkPose);
         lastValidCoupleRef.current = walkPose;
 
-        // Phase 2: Arrive, stop bobbing, turn & look gently up toward the active framed photo
+        // Phase 2 (Pause & View): Step slightly toward the active wall and look toward that photo frame
         walkTimerRef.current = window.setTimeout(() => {
           if (navTokenRef.current !== myToken) return;
           const arrivedPose: CoupleState = {
             x: target.coupleX,
             z: target.coupleZ,
-            yaw: target.coupleYaw,
-            tiltX: -6,
             walking: false,
+            lookAt: target.side,
           };
           setCouple(arrivedPose);
           lastValidCoupleRef.current = arrivedPose;
           walkTimerRef.current = null;
-        }, 680);
+        }, 580);
       } catch (err) {
         console.error("Couple movement fallback triggered", err);
         setCouple(lastValidCoupleRef.current);
@@ -719,17 +714,18 @@ export function Gallery({
                         height: "196px",
                         transformOrigin: "50% 100%",
                         transformStyle: "preserve-3d",
-                        transform: `translate3d(${couple.x}px, 0, ${couple.z}px) rotateY(${couple.yaw}deg) rotateX(${couple.tiltX}deg)`,
+                        transform: `translate3d(${couple.x}px, 0, ${couple.z}px) rotateY(${-cameraPose.yaw}deg) rotateX(${-cameraPose.pitch}deg)`,
                         transition: couple.walking
-                          ? "transform 680ms cubic-bezier(0.22, 1, 0.36, 1)"
-                          : "transform 480ms cubic-bezier(0.22, 1, 0.36, 1)",
+                          ? "transform 580ms cubic-bezier(0.22, 1, 0.36, 1)"
+                          : "transform 440ms cubic-bezier(0.22, 1, 0.36, 1)",
                       }}
                     >
                       <MuseumCouple
                         pose="walk-away"
                         walking={couple.walking}
                         hasBouquet={true}
-                        className="scale-[0.95]"
+                        lookAt={couple.lookAt}
+                        className="scale-[0.88] sm:scale-[0.96]"
                       />
                     </div>
                   </div>
