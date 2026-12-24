@@ -1,13 +1,5 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-  Expand,
-  Heart,
-  X,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Expand, Heart, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { DEFAULT_SECRET_NOTE, MAX_GALLERY_PHOTOS, type Photo, type SecretNote } from "@/lib/anniversary";
@@ -24,9 +16,127 @@ function shufflePhotos(items: Photo[]): Photo[] {
 }
 
 type Stage = "intro" | "corridor" | "finale";
+type WallSide = "left" | "right";
 
-const BAY_DEPTH = 420;
+type MemoryStation = {
+  index: number;
+  side: WallSide;
+  frameX: number;
+  frameY: number;
+  frameZ: number;
+  wallNormalX: number;
+  coupleX: number;
+  coupleZ: number;
+  coupleYaw: number;
+};
+
+type CameraPose = {
+  perspective: number;
+  originY: number;
+  pitch: number;
+  yaw: number;
+  tx: number;
+  ty: number;
+  tz: number;
+};
+
+type CoupleState = {
+  x: number;
+  z: number;
+  yaw: number;
+  tiltX: number;
+  walking: boolean;
+};
+
+const BAY_DEPTH = 440;
 const HALF_WIDTH = 340;
+const FRAME_WALL_INSET = 12;
+const COUPLE_WALL_CLEARANCE = 165; // keeps couple clear of baseboard and away from blocking frame
+
+const FALLBACK_STATION: MemoryStation = {
+  index: 0,
+  side: "left",
+  frameX: -HALF_WIDTH + FRAME_WALL_INSET,
+  frameY: -35,
+  frameZ: -80,
+  wallNormalX: 1,
+  coupleX: -HALF_WIDTH + COUPLE_WALL_CLEARANCE,
+  coupleZ: 15,
+  coupleYaw: 52,
+};
+
+const FALLBACK_CAMERA: CameraPose = {
+  perspective: 980,
+  originY: 44,
+  pitch: -2,
+  yaw: 10,
+  tx: 110,
+  ty: 24,
+  tz: -440,
+};
+
+function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.max(min, Math.min(max, value));
+}
+
+function clampIndex(idx: number, length: number): number {
+  if (length <= 0) return 0;
+  return clamp(Math.floor(idx), 0, length - 1);
+}
+
+function buildStation(index: number): MemoryStation {
+  const safeIndex = Math.max(0, Math.floor(index));
+  const side: WallSide = safeIndex % 2 === 0 ? "left" : "right";
+  const wallNormalX = side === "left" ? 1 : -1;
+  const frameX = side === "left" ? -HALF_WIDTH + FRAME_WALL_INSET : HALF_WIDTH - FRAME_WALL_INSET;
+  const frameZ = -safeIndex * BAY_DEPTH - 80;
+  return {
+    index: safeIndex,
+    side,
+    frameX,
+    frameY: -35,
+    frameZ,
+    wallNormalX,
+    coupleX: side === "left" ? -HALF_WIDTH + COUPLE_WALL_CLEARANCE : HALF_WIDTH - COUPLE_WALL_CLEARANCE,
+    coupleZ: frameZ + 96,
+    coupleYaw: side === "left" ? 54 : -54,
+  };
+}
+
+function computeCameraPose(
+  station: MemoryStation | undefined,
+  viewportW: number,
+  viewportH: number,
+): CameraPose {
+  const s = station ?? FALLBACK_STATION;
+  const safeW = Math.max(320, Number.isFinite(viewportW) ? viewportW : 390);
+  const safeH = Math.max(480, Number.isFinite(viewportH) ? viewportH : 844);
+  const isPortrait = safeW < 640 || safeH > safeW * 1.15;
+
+  // Dynamic perspective (FOV) & clamped yaw/pitch so header, frame, couple, and caption never overlap
+  const perspective = isPortrait
+    ? clamp(safeW * 2.15, 760, 960)
+    : clamp(safeW * 0.92, 980, 1220);
+
+  const rawYaw = s.side === "left" ? (isPortrait ? 12 : 17) : isPortrait ? -12 : -17;
+  const yaw = clamp(rawYaw, isPortrait ? -13 : -20, isPortrait ? 13 : 20);
+  const pitch = clamp(isPortrait ? -4 : -2, -8, 6);
+
+  // 3/4 lookAt offset derived from frame world position and inward wall normal
+  const lookX = s.frameX + s.wallNormalX * (isPortrait ? 145 : 120);
+  const viewDist = isPortrait ? 620 : 510;
+
+  return {
+    perspective,
+    originY: isPortrait ? 40 : 44,
+    pitch,
+    yaw,
+    tx: -lookX * (isPortrait ? 0.56 : 0.62),
+    ty: isPortrait ? 48 : 20,
+    tz: -s.frameZ - viewDist,
+  };
+}
 
 export function Gallery({
   photos,
@@ -40,27 +150,165 @@ export function Gallery({
   const [stage, setStage] = useState<Stage>("intro");
   const [displayPhotos, setDisplayPhotos] = useState<Photo[]>(photos);
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [moving, setMoving] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [viewport, setViewport] = useState({ width: 1024, height: 768 });
 
-  useEffect(() => {
-    setMounted(true);
+  const items = useMemo(
+    () =>
+      displayPhotos.length > 0
+        ? displayPhotos.map((p) => ({ key: p.id, url: p.url, caption: (p.caption ?? "").trim() }))
+        : Array.from({ length: Math.min(6, MAX_GALLERY_PHOTOS) }, (_, i) => ({
+            key: `empty-${i}`,
+            url: null as string | null,
+            caption: `Memory ${i + 1}`,
+          })),
+    [displayPhotos],
+  );
+
+  const stations = useMemo(() => items.map((_, i) => buildStation(i)), [items]);
+
+  const initialStation = stations[0] ?? FALLBACK_STATION;
+  const [couple, setCouple] = useState<CoupleState>({
+    x: initialStation.coupleX,
+    z: initialStation.coupleZ,
+    yaw: initialStation.coupleYaw,
+    tiltX: -6,
+    walking: false,
+  });
+
+  const lastValidCameraRef = useRef<CameraPose>(FALLBACK_CAMERA);
+  const lastValidCoupleRef = useRef<CoupleState>({
+    x: initialStation.coupleX,
+    z: initialStation.coupleZ,
+    yaw: initialStation.coupleYaw,
+    tiltX: -6,
+    walking: false,
+  });
+  const walkTimerRef = useRef<number | null>(null);
+  const frameRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const navTokenRef = useRef(0);
+
+  const cancelInFlight = useCallback(() => {
+    navTokenRef.current += 1;
+    if (walkTimerRef.current !== null) {
+      window.clearTimeout(walkTimerRef.current);
+      walkTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
+    setMounted(true);
+    const updateViewport = () => {
+      setViewport({
+        width: window.innerWidth || 390,
+        height: window.innerHeight || 844,
+      });
+    };
+    updateViewport();
+    window.addEventListener("resize", updateViewport);
+    return () => {
+      window.removeEventListener("resize", updateViewport);
+      cancelInFlight();
+    };
+  }, [cancelInFlight]);
+
+  useEffect(() => {
+    cancelInFlight();
     setDisplayPhotos(photos.length > 1 ? shufflePhotos(photos) : photos);
     setCurrentIdx(0);
     setLightboxIdx(null);
-  }, [photos]);
+  }, [photos, cancelInFlight]);
 
-  const items =
-    displayPhotos.length > 0
-      ? displayPhotos.map((p) => ({ key: p.id, url: p.url, caption: (p.caption ?? "").trim() }))
-      : Array.from({ length: Math.min(6, MAX_GALLERY_PHOTOS) }, (_, i) => ({
-          key: `empty-${i}`,
-          url: null as string | null,
-          caption: `Memory ${i + 1}`,
-        }));
+  const moveCoupleToStation = useCallback(
+    (targetIdx: number) => {
+      const safeIdx = clampIndex(targetIdx, stations.length);
+      const target = stations[safeIdx] ?? FALLBACK_STATION;
+      const myToken = navTokenRef.current;
+
+      try {
+        // Phase 1: Walk smoothly along corridor floor toward the station
+        const walkingYaw = target.side === "left" ? 18 : -18;
+        const walkPose: CoupleState = {
+          x: target.coupleX,
+          z: target.coupleZ,
+          yaw: walkingYaw,
+          tiltX: 0,
+          walking: true,
+        };
+        setCouple(walkPose);
+        lastValidCoupleRef.current = walkPose;
+
+        // Phase 2: Arrive, stop bobbing, turn & look gently up toward the active framed photo
+        walkTimerRef.current = window.setTimeout(() => {
+          if (navTokenRef.current !== myToken) return;
+          const arrivedPose: CoupleState = {
+            x: target.coupleX,
+            z: target.coupleZ,
+            yaw: target.coupleYaw,
+            tiltX: -6,
+            walking: false,
+          };
+          setCouple(arrivedPose);
+          lastValidCoupleRef.current = arrivedPose;
+          walkTimerRef.current = null;
+        }, 680);
+      } catch (err) {
+        console.error("Couple movement fallback triggered", err);
+        setCouple(lastValidCoupleRef.current);
+      }
+    },
+    [stations],
+  );
+
+  const navigateToMemory = useCallback(
+    (requestedIdx: number) => {
+      try {
+        cancelInFlight();
+        const safeIdx = clampIndex(requestedIdx, items.length);
+        setCurrentIdx(safeIdx);
+        moveCoupleToStation(safeIdx);
+      } catch (err) {
+        console.error("Memory navigation fallback triggered", err);
+        setCouple(lastValidCoupleRef.current);
+      }
+    },
+    [cancelInFlight, items.length, moveCoupleToStation],
+  );
+
+  const openLightboxSafe = useCallback(
+    (requestedIdx: number) => {
+      cancelInFlight();
+      if (displayPhotos.length === 0) return;
+      const safeIdx = clampIndex(requestedIdx, displayPhotos.length);
+      if (!displayPhotos[safeIdx]) return;
+      setLightboxIdx(safeIdx);
+    },
+    [cancelInFlight, displayPhotos],
+  );
+
+  // Safe camera pose computation with fallback to last valid state
+  const safeCurrentIdx = clampIndex(currentIdx, items.length);
+  const activeStation = stations[safeCurrentIdx] ?? FALLBACK_STATION;
+  const activeItem = items[safeCurrentIdx];
+
+  const cameraPose: CameraPose = useMemo(() => {
+    try {
+      const next = computeCameraPose(activeStation, viewport.width, viewport.height);
+      lastValidCameraRef.current = next;
+      return next;
+    } catch (err) {
+      console.error("Camera pose fallback triggered", err);
+      return lastValidCameraRef.current;
+    }
+  }, [activeStation, viewport.width, viewport.height]);
+
+  // Keep couple synced when entering the corridor
+  useEffect(() => {
+    if (stage === "corridor") {
+      moveCoupleToStation(safeCurrentIdx);
+    }
+    return () => cancelInFlight();
+  }, [stage, safeCurrentIdx, moveCoupleToStation, cancelInFlight]);
 
   // Lock page scrolling while 3D museum or lightbox is open
   useEffect(() => {
@@ -73,11 +321,14 @@ export function Gallery({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (lightboxIdx !== null) setLightboxIdx(null);
-        else setOpen(false);
+        else {
+          cancelInFlight();
+          setOpen(false);
+        }
       }
       if (stage === "corridor" && lightboxIdx === null) {
-        if (e.key === "ArrowRight") goTo(Math.min(items.length - 1, currentIdx + 1));
-        if (e.key === "ArrowLeft") goTo(Math.max(0, currentIdx - 1));
+        if (e.key === "ArrowRight" && safeCurrentIdx < items.length - 1) navigateToMemory(safeCurrentIdx + 1);
+        if (e.key === "ArrowLeft" && safeCurrentIdx > 0) navigateToMemory(safeCurrentIdx - 1);
       }
       if (lightboxIdx !== null && displayPhotos.length > 0) {
         if (e.key === "ArrowRight") setLightboxIdx((prev) => (prev === null ? 0 : (prev + 1) % displayPhotos.length));
@@ -91,15 +342,10 @@ export function Gallery({
       document.body.style.overscrollBehavior = prevOverscroll;
       window.removeEventListener("keydown", onKey);
     };
-  });
-
-  const goTo = (nextIdx: number) => {
-    setMoving(true);
-    setCurrentIdx(nextIdx);
-    window.setTimeout(() => setMoving(false), 760);
-  };
+  }, [open, lightboxIdx, stage, safeCurrentIdx, items.length, displayPhotos.length, navigateToMemory, cancelInFlight]);
 
   const enterMuseum = () => {
+    cancelInFlight();
     setStage("intro");
     setCurrentIdx(0);
     setLightboxIdx(null);
@@ -107,19 +353,12 @@ export function Gallery({
   };
 
   const exitMuseum = () => {
+    cancelInFlight();
     setLightboxIdx(null);
     setOpen(false);
   };
 
-  const activeItem = items[currentIdx];
-  const activeSide: "left" | "right" = currentIdx % 2 === 0 ? "left" : "right";
-  const totalDepth = items.length * BAY_DEPTH + 420;
-
-  // Keep both corridor walls, marble floor, and couple clearly framed inside the gallery at every stop.
-  const camZ = currentIdx * BAY_DEPTH - 380;
-  const camRotateY = activeSide === "left" ? 10 : -10;
-  const camTranslateX = activeSide === "left" ? 115 : -115;
-
+  const totalDepth = items.length * BAY_DEPTH + 440;
   const activeLightboxPhoto = lightboxIdx !== null ? displayPhotos[lightboxIdx] : null;
   const activeLightboxCaption = (activeLightboxPhoto?.caption ?? "").trim();
 
@@ -196,7 +435,7 @@ export function Gallery({
         )
       : null;
 
-  /* === 2. FULL-SCREEN 3D MUSEUM EXPERIENCE (Portal, zero scroll) === */
+  /* === 2. FULL-SCREEN 3D MUSEUM EXPERIENCE === */
   const museumPortal =
     mounted && open
       ? createPortal(
@@ -209,7 +448,6 @@ export function Gallery({
             {/* === STAGE A: OPENING HALL — KNEELING ROSE MOMENT === */}
             {stage === "intro" && (
               <div className="relative flex h-full w-full flex-col overflow-hidden bg-linear-to-b from-[#1a0a10] via-[#efe7dd] to-[#e6dcd0]">
-                {/* Top ceiling bar */}
                 <div className="relative flex h-16 shrink-0 items-center justify-between bg-[#1c0a12] px-4 sm:px-6">
                   <span className="eyebrow">Museum of Us</span>
                   <button
@@ -221,16 +459,11 @@ export function Gallery({
                   </button>
                 </div>
 
-                {/* Burgundy wall accent left + cream gallery wall with 2 framed previews */}
                 <div className="relative flex flex-1 flex-col items-center justify-end overflow-hidden bg-linear-to-b from-[#eae1d6] via-[#f2ebe2] to-[#dfd3c4]">
-                  {/* Far burgundy accent wall on left */}
                   <div aria-hidden className="absolute inset-y-0 left-0 w-[18%] bg-linear-to-b from-[#4a1126] to-[#340a1a] shadow-2xl" />
-                  {/* Burgundy pillar */}
                   <div aria-hidden className="absolute inset-y-0 left-[18%] w-5 bg-linear-to-r from-[#5e1832] to-[#3d0e1f] shadow-lg sm:w-7" />
-                  {/* Gold baseboard */}
                   <div aria-hidden className="absolute inset-x-0 bottom-[28%] h-2 bg-linear-to-r from-[#8f6e33] via-[#d9ba76] to-[#8f6e33]" />
 
-                  {/* Framed sample paintings hanging behind the couple */}
                   <div className="pointer-events-none absolute top-[10%] flex w-full items-start justify-end gap-8 pr-6 sm:gap-14 sm:pr-20">
                     {items.slice(0, 2).map((frame) => (
                       <div
@@ -250,15 +483,12 @@ export function Gallery({
                     ))}
                   </div>
 
-                  {/* Floor surface */}
                   <div aria-hidden className="absolute inset-x-0 bottom-0 h-[28%] bg-linear-to-b from-[#f7f0e6] to-[#e9dece]" />
 
-                  {/* Kneeling tall man presenting red roses to short woman! */}
                   <div className="relative z-10 mb-[14%] flex flex-col items-center sm:mb-[8%]">
                     <MuseumCouple pose="kneel" className="scale-95 sm:scale-125" />
                   </div>
 
-                  {/* Bottom action card */}
                   <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3 bg-linear-to-t from-ink/85 via-ink/50 to-transparent px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-8 text-center">
                     <p className="font-display text-xl italic text-foreground sm:text-2xl">
                       “For the one who turned every day into a memory.”
@@ -276,20 +506,23 @@ export function Gallery({
               </div>
             )}
 
-            {/* === STAGE B: TRUE 3D PERSPECTIVE MUSEUM CORRIDOR === */}
+            {/* === STAGE B: REAL 3D PERSPECTIVE MUSEUM CORRIDOR === */}
             {stage === "corridor" && (
               <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#1b0a11]">
                 {/* Top floating controls */}
                 <div className="absolute inset-x-0 top-0 z-30 flex items-center justify-between px-4 pt-[max(0.9rem,env(safe-area-inset-top))] sm:px-6">
                   <button
                     type="button"
-                    onClick={() => setStage("intro")}
+                    onClick={() => {
+                      cancelInFlight();
+                      setStage("intro");
+                    }}
                     className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-primary/40 bg-ink/80 px-4 text-xs uppercase tracking-[0.2em] text-foreground backdrop-blur-sm hover:border-primary hover:text-primary"
                   >
                     <ArrowLeft className="size-4" /> Intro
                   </button>
                   <span className="eyebrow rounded-full bg-ink/80 px-3.5 py-1.5 backdrop-blur-sm">
-                    {currentIdx + 1} / {items.length}
+                    {safeCurrentIdx + 1} / {items.length}
                   </span>
                   <button
                     type="button"
@@ -303,17 +536,20 @@ export function Gallery({
                 {/* === 3D PERSPECTIVE VIEWPORT === */}
                 <div
                   className="relative flex h-full w-full items-center justify-center overflow-hidden"
-                  style={{ perspective: "1000px", perspectiveOrigin: "50% 45%" }}
+                  style={{
+                    perspective: `${cameraPose.perspective}px`,
+                    perspectiveOrigin: `50% ${cameraPose.originY}%`,
+                  }}
                 >
                   <div
                     className="relative h-0 w-0"
                     style={{
                       transformStyle: "preserve-3d",
-                      transform: `rotateY(${camRotateY}deg) translate3d(${camTranslateX}px, 20px, ${camZ}px)`,
-                      transition: "transform 850ms cubic-bezier(0.22, 1, 0.36, 1)",
+                      transform: `rotateX(${cameraPose.pitch}deg) rotateY(${cameraPose.yaw}deg) translate3d(${cameraPose.tx}px, ${cameraPose.ty}px, ${cameraPose.tz}px)`,
+                      transition: "transform 820ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }}
                   >
-                    {/* === CEILING === */}
+                    {/* CEILING */}
                     <div
                       aria-hidden
                       style={{
@@ -329,7 +565,7 @@ export function Gallery({
                       }}
                     />
 
-                    {/* === FLOOR (Warm cream gallery marble) === */}
+                    {/* FLOOR (Warm cream gallery marble) */}
                     <div
                       aria-hidden
                       style={{
@@ -345,7 +581,7 @@ export function Gallery({
                       }}
                     />
 
-                    {/* === LEFT CREAM WALL === */}
+                    {/* LEFT CREAM WALL */}
                     <div
                       aria-hidden
                       style={{
@@ -360,7 +596,7 @@ export function Gallery({
                       }}
                     />
 
-                    {/* === RIGHT CREAM WALL === */}
+                    {/* RIGHT CREAM WALL */}
                     <div
                       aria-hidden
                       style={{
@@ -375,7 +611,7 @@ export function Gallery({
                       }}
                     />
 
-                    {/* === FAR BURGUNDY DOORWAY LEADING TO "Do you love me?" ROOM === */}
+                    {/* FAR BURGUNDY DOORWAY -> 2027 Anniversary */}
                     <div
                       style={{
                         position: "absolute",
@@ -392,7 +628,10 @@ export function Gallery({
                     >
                       <button
                         type="button"
-                        onClick={() => setStage("finale")}
+                        onClick={() => {
+                          cancelInFlight();
+                          setStage("finale");
+                        }}
                         className="mb-0 flex h-[280px] w-[260px] cursor-pointer flex-col items-center justify-end border-x-8 border-t-8 border-[#c9a45c] bg-linear-to-b from-[#691936] via-[#c74f72] to-[#ee7595] pb-5 shadow-[0_0_60px_rgba(236,111,140,0.65)]"
                       >
                         <div className="mb-auto mt-5 rounded-md border border-[#d9ba76]/70 bg-ink/90 px-4 py-1 text-[0.62rem] font-bold uppercase tracking-[0.34em] text-[#ecd59c] shadow-[0_0_24px_rgba(217,186,118,0.45)]">
@@ -404,17 +643,15 @@ export function Gallery({
                       </button>
                     </div>
 
-                    {/* === HANGING BURGUNDY PILLARS & GOLD-FRAMED PORTRAITS === */}
+                    {/* HANGING BURGUNDY PILLARS & GOLD-FRAMED PORTRAITS */}
                     {items.map((item, i) => {
-                      const isLeft = i % 2 === 0;
-                      const zPos = -i * BAY_DEPTH - 80;
-                      const xWall = isLeft ? -HALF_WIDTH + 10 : HALF_WIDTH - 10;
+                      const st = stations[i] ?? FALLBACK_STATION;
+                      const isLeft = st.side === "left";
                       const rotY = isLeft ? 90 : -90;
-                      const isActive = i === currentIdx;
+                      const isActive = i === safeCurrentIdx;
 
                       return (
                         <div key={item.key} style={{ transformStyle: "preserve-3d" }}>
-                          {/* Burgundy pillar next to each bay */}
                           <div
                             aria-hidden
                             style={{
@@ -426,34 +663,40 @@ export function Gallery({
                               background: "linear-gradient(90deg, #3c0d1f, #601a34, #3c0d1f)",
                               borderBottom: "14px solid #c9a45c",
                               transform: `translate3d(${isLeft ? -HALF_WIDTH + 12 : HALF_WIDTH - 12}px, 0, ${
-                                zPos + 190
+                                st.frameZ + 195
                               }px) rotateY(${rotY}deg)`,
                             }}
                           />
 
-                          {/* Gold-framed photograph hanging on the 3D wall */}
                           <div
+                            ref={(node) => {
+                              frameRefs.current[i] = node;
+                            }}
                             style={{
                               position: "absolute",
                               width: "240px",
                               height: "300px",
                               left: "-120px",
                               top: "-185px",
-                              transform: `translate3d(${xWall}px, 0, ${zPos}px) rotateY(${rotY}deg)`,
+                              transform: `translate3d(${st.frameX}px, 0, ${st.frameZ}px) rotateY(${rotY}deg)`,
                             }}
                           >
                             <button
                               type="button"
                               onClick={() => {
-                                if (isActive && item.url) setLightboxIdx(i);
-                                else goTo(i);
+                                if (isActive && item.url) openLightboxSafe(i);
+                                else navigateToMemory(i);
                               }}
                               className={`relative block size-full cursor-pointer overflow-hidden border-[8px] bg-white p-2 shadow-[0_18px_45px_rgba(0,0,0,0.45)] transition-all duration-300 ${
                                 isActive ? "border-[#e6cb86] ring-4 ring-primary/40" : "border-[#b89249]"
                               }`}
                             >
                               {item.url ? (
-                                <img src={item.url} alt={item.caption || `Memory ${i + 1}`} className="size-full object-cover" />
+                                <img
+                                  src={item.url}
+                                  alt={item.caption || `Memory ${i + 1}`}
+                                  className="size-full object-cover"
+                                />
                               ) : (
                                 <div className="flex size-full items-center justify-center bg-[#2e101a]">
                                   <Heart className="size-8 text-primary/70" />
@@ -464,70 +707,85 @@ export function Gallery({
                         </div>
                       );
                     })}
-                  </div>
 
-                  {/* Tall man & short woman grounded firmly inside the gallery corridor floor */}
-                  <div
-                    className="pointer-events-none absolute bottom-[22%] left-1/2 z-10 transition-transform duration-700 ease-out sm:bottom-[20%]"
-                    style={{
-                      transform: `translateX(${activeSide === "left" ? "-58%" : "-42%"})`,
-                    }}
-                  >
-                    <MuseumCouple
-                      pose="walk-away"
-                      walking={moving}
-                      hasBouquet={true}
-                      className="scale-[0.72] sm:scale-[0.9]"
-                    />
+                    {/* === IN-WORLD COUPLE STANDING ON FLOOR & TURNING TO FACE ACTIVE FRAME === */}
+                    <div
+                      className="pointer-events-none"
+                      style={{
+                        position: "absolute",
+                        left: "-88px",
+                        top: "14px",
+                        width: "176px",
+                        height: "196px",
+                        transformOrigin: "50% 100%",
+                        transformStyle: "preserve-3d",
+                        transform: `translate3d(${couple.x}px, 0, ${couple.z}px) rotateY(${couple.yaw}deg) rotateX(${couple.tiltX}deg)`,
+                        transition: couple.walking
+                          ? "transform 680ms cubic-bezier(0.22, 1, 0.36, 1)"
+                          : "transform 480ms cubic-bezier(0.22, 1, 0.36, 1)",
+                      }}
+                    >
+                      <MuseumCouple
+                        pose="walk-away"
+                        walking={couple.walking}
+                        hasBouquet={true}
+                        className="scale-[0.95]"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                {/* === BOTTOM SUBTITLE BAR & NAVIGATION (matches Screenshot 4!) === */}
+                {/* === BOTTOM SUBTITLE BAR & ARROW PILL NAVIGATION === */}
                 <div className="absolute inset-x-0 bottom-0 z-30 flex flex-col items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                  {/* Dark translucent museum subtitle plaque */}
                   <div className="w-full max-w-xl rounded-md bg-ink/85 px-5 py-3 text-center shadow-xl backdrop-blur-md">
                     <p className="font-display text-sm italic text-primary sm:text-base">
-                      Memory {String(currentIdx + 1).padStart(2, "0")}
+                      Memory {String(safeCurrentIdx + 1).padStart(2, "0")}
                     </p>
-                    <p className="mt-0.5 font-display text-lg italic leading-snug text-foreground sm:text-xl">
+                    <p className="mt-0.5 line-clamp-2 font-display text-base italic leading-snug text-foreground sm:text-xl">
                       {activeItem?.caption || "Every little moment with you becomes a story I treasure forever."}
                     </p>
                   </div>
 
-                  {/* Smooth navigation controls */}
-                  <div className="flex flex-wrap items-center justify-center gap-2">
+                  {/* Clean ←  VIEW PHOTO  → pill bar */}
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
                     <button
                       type="button"
-                      disabled={currentIdx === 0}
-                      onClick={() => goTo(Math.max(0, currentIdx - 1))}
-                      className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-full border border-primary/35 bg-ink/85 px-4 text-xs uppercase tracking-[0.2em] text-foreground backdrop-blur-sm transition-colors hover:border-primary disabled:opacity-40"
+                      aria-label="Previous memory"
+                      disabled={safeCurrentIdx <= 0}
+                      onClick={() => navigateToMemory(safeCurrentIdx - 1)}
+                      className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-full border border-primary/35 bg-ink/85 text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-35"
                     >
-                      <ChevronLeft className="size-4" /> Prev
+                      <ArrowLeft className="size-5" />
                     </button>
 
                     {activeItem?.url && (
                       <button
                         type="button"
-                        onClick={() => setLightboxIdx(currentIdx)}
-                        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-primary/45 bg-card/90 px-4 text-xs uppercase tracking-[0.2em] text-primary backdrop-blur-sm hover:border-primary"
+                        onClick={() => openLightboxSafe(safeCurrentIdx)}
+                        className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-primary/45 bg-card/90 px-4 text-xs font-medium uppercase tracking-[0.2em] text-primary backdrop-blur-sm transition-colors hover:border-primary"
                       >
                         <Expand className="size-3.5" /> View photo
                       </button>
                     )}
 
-                    {currentIdx < items.length - 1 ? (
+                    <button
+                      type="button"
+                      aria-label="Next memory"
+                      disabled={safeCurrentIdx >= items.length - 1}
+                      onClick={() => navigateToMemory(safeCurrentIdx + 1)}
+                      className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-full bg-gold text-primary-foreground shadow-lg transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      <ArrowRight className="size-5" />
+                    </button>
+
+                    {safeCurrentIdx >= items.length - 1 && (
                       <button
                         type="button"
-                        onClick={() => goTo(currentIdx + 1)}
-                        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-gold px-5 text-xs font-medium uppercase tracking-[0.22em] text-primary-foreground shadow-lg hover:opacity-95"
-                      >
-                        Next <ChevronRight className="size-4" />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setStage("finale")}
-                        className="animate-glow inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-gold px-5 text-xs font-medium uppercase tracking-[0.22em] text-primary-foreground shadow-lg hover:opacity-95"
+                        onClick={() => {
+                          cancelInFlight();
+                          setStage("finale");
+                        }}
+                        className="animate-glow inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full bg-gold px-5 text-xs font-medium uppercase tracking-[0.2em] text-primary-foreground shadow-lg hover:opacity-95"
                       >
                         2027 Anniversary <ArrowRight className="size-4" />
                       </button>
@@ -537,7 +795,7 @@ export function Gallery({
               </div>
             )}
 
-            {/* === STAGE C: CANDLELIT "Do you love me?" ROOM + FROSTED LETTER === */}
+            {/* === STAGE C: 2027 ANNIVERSARY ROOM + FROSTED LOVE LETTER === */}
             {stage === "finale" && (
               <LoveQuestionRoom
                 secretNote={secretNote}
