@@ -49,7 +49,7 @@ type CoupleState = {
 
 const BAY_DEPTH = 440;
 const HALF_WIDTH = 340;
-const FRAME_WALL_INSET = 12;
+const FRAME_WALL_INSET = 28;
 // Comfortable viewing distance in front of the active wall (NOT on the far opposite wall)
 const COUPLE_VIEW_OFFSET_X = 148;
 
@@ -138,20 +138,20 @@ function computeCameraPose(
   // - Looking toward LEFT wall (-X) requires NEGATIVE rotateY (e.g. -60deg).
   // - Looking toward RIGHT wall (+X) requires POSITIVE rotateY (e.g. +60deg).
   const isLeft = s.side === "left";
-  const yaw = isLeft ? (isPortrait ? -56 : -60) : isPortrait ? 56 : 60;
+  const yaw = isLeft ? (isPortrait ? -44 : -50) : isPortrait ? 44 : 50;
   const pitch = isPortrait ? -2 : -1;
 
-  // Place camera across the corridor behind the couple looking directly into the painting.
-  const camWorldX = isLeft ? (isPortrait ? 165 : 120) : isPortrait ? -165 : -120;
-  const camWorldZ = s.frameZ + (isPortrait ? 270 : 220);
+  // Keep camera comfortably inside the hall behind the couple facing the framed painting.
+  const camWorldX = isLeft ? (isPortrait ? 90 : 80) : isPortrait ? -90 : -80;
+  const camWorldZ = s.frameZ + (isPortrait ? 330 : 270);
 
   return {
     perspective,
-    originY: isPortrait ? 43 : 45,
+    originY: isPortrait ? 42 : 44,
     pitch,
     yaw,
     tx: -camWorldX,
-    ty: isPortrait ? 46 : 24,
+    ty: isPortrait ? 46 : 22,
     tz: -camWorldZ,
   };
 }
@@ -577,6 +577,8 @@ export function Gallery({
                         transform: `translate3d(0, -250px, ${-totalDepth / 2 + 250}px) rotateX(90deg)`,
                         borderLeft: "4px solid #c9a45c",
                         borderRight: "4px solid #c9a45c",
+                        backfaceVisibility: "hidden",
+                        WebkitBackfaceVisibility: "hidden",
                       }}
                     />
 
@@ -593,6 +595,8 @@ export function Gallery({
                         transform: `translate3d(0, 210px, ${-totalDepth / 2 + 250}px) rotateX(-90deg)`,
                         borderLeft: "8px solid #b89146",
                         borderRight: "8px solid #b89146",
+                        backfaceVisibility: "hidden",
+                        WebkitBackfaceVisibility: "hidden",
                       }}
                     />
 
@@ -608,6 +612,8 @@ export function Gallery({
                         background: "linear-gradient(180deg, #dfd4c7 0%, #efe6db 55%, #e3d6c6 100%)",
                         transform: `translate3d(${-HALF_WIDTH}px, 0, ${-totalDepth / 2 + 250}px) rotateY(90deg)`,
                         borderBottom: "10px solid #c29a4f",
+                        backfaceVisibility: "hidden",
+                        WebkitBackfaceVisibility: "hidden",
                       }}
                     />
 
@@ -623,6 +629,8 @@ export function Gallery({
                         background: "linear-gradient(180deg, #dfd4c7 0%, #efe6db 55%, #e3d6c6 100%)",
                         transform: `translate3d(${HALF_WIDTH}px, 0, ${-totalDepth / 2 + 250}px) rotateY(-90deg)`,
                         borderBottom: "10px solid #c29a4f",
+                        backfaceVisibility: "hidden",
+                        WebkitBackfaceVisibility: "hidden",
                       }}
                     />
 
@@ -693,6 +701,8 @@ export function Gallery({
                               height: "300px",
                               left: "-120px",
                               top: "-185px",
+                              backfaceVisibility: "hidden",
+                              WebkitBackfaceVisibility: "hidden",
                               transform: `translate3d(${st.frameX}px, 0, ${st.frameZ}px) rotateY(${rotY}deg)`,
                             }}
                           >
@@ -710,7 +720,7 @@ export function Gallery({
                                 <img
                                   src={item.url}
                                   alt={item.caption || `Memory ${i + 1}`}
-                                  className="size-full object-cover"
+                                  className="relative z-10 size-full object-cover"
                                 />
                               ) : (
                                 <div className="flex size-full items-center justify-center bg-[#2e101a]">
