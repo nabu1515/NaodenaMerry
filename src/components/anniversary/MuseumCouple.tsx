@@ -8,11 +8,13 @@ export function MuseumCouple({
   pose,
   walking = false,
   hasBouquet = false,
+  lookAt = "center",
   className = "",
 }: {
   pose: "kneel" | "walk-away" | "side-view";
   walking?: boolean;
   hasBouquet?: boolean;
+  lookAt?: "center" | "left" | "right";
   className?: string;
 }) {
   if (pose === "kneel") {
@@ -101,6 +103,11 @@ export function MuseumCouple({
     );
   }
 
+  const headShiftX = lookAt === "left" ? -5 : lookAt === "right" ? 5 : 0;
+  const headShiftY = lookAt === "center" ? 0 : -2;
+  const headRot = lookAt === "left" ? -10 : lookAt === "right" ? 10 : 0;
+  const headTransition = "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)";
+
   // "walk-away" & "side-view" (standing side-by-side holding hands, viewed from behind admiring the wall)
   return (
     <svg
@@ -149,10 +156,20 @@ export function MuseumCouple({
         <rect x="33" y="96" width="15" height="22" rx="4" fill="#18151d" />
         {/* Right arm reaching over to hold her hand */}
         <path d="M77 64 Q85 88 86 106" stroke="#f8f6f2" strokeWidth="10" strokeLinecap="round" />
-        {/* Head + messy black hair */}
-        <circle cx="58" cy="34" r="14.5" fill="#1b1820" />
-        <path d="M44 36 C41 20, 75 18, 72 36" fill="#221e28" />
-        <ellipse cx="58" cy="48" rx="6" ry="3.5" fill="#e8c7b2" />
+        <g
+          style={{
+            transformOrigin: "58px 46px",
+            transform: `translate(${headShiftX}px, ${headShiftY}px) rotate(${headRot}deg)`,
+            transition: headTransition,
+          }}
+        >
+          {/* Head + messy black hair */}
+          <circle cx="58" cy="34" r="14.5" fill="#1b1820" />
+          <path d="M44 36 C41 20, 75 18, 72 36" fill="#221e28" />
+          <ellipse cx="58" cy="48" rx="6" ry="3.5" fill="#e8c7b2" />
+          {lookAt === "left" && <ellipse cx="44" cy="38" rx="3.2" ry="4.5" fill="#eccab4" />}
+          {lookAt === "right" && <ellipse cx="72" cy="38" rx="3.2" ry="4.5" fill="#eccab4" />}
+        </g>
       </g>
 
       {/* === SHORT WOMAN (right, noticeably shorter, back view) === */}
@@ -193,20 +210,28 @@ export function MuseumCouple({
           </g>
         )}
 
-        {/* Head + long wavy rose-pink hair cascading down back */}
-        <circle cx="113" cy="56" r="12.5" fill="#c97489" />
-        <path
-          d="M99 58 C97 42, 130 42, 128 58 C131 74, 131 94, 124 108 C117 112, 108 112, 102 108 C95 94, 96 74, 99 58 Z"
-          fill="#c97489"
-        />
-        <path
-          d="M105 62 Q103 82 106 102 M114 58 Q112 84 114 106 M122 62 Q125 82 121 102"
-          stroke="#a8566b"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        {/* Tiny champagne ribbon */}
-        <circle cx="122" cy="54" r="3" fill="#f0d799" />
+        <g
+          style={{
+            transformOrigin: "113px 68px",
+            transform: `translate(${headShiftX}px, ${headShiftY}px) rotate(${headRot}deg)`,
+            transition: headTransition,
+          }}
+        >
+          <circle cx="113" cy="56" r="12.5" fill="#c97489" />
+          <path
+            d="M99 58 C97 42, 130 42, 128 58 C131 74, 131 94, 124 108 C117 112, 108 112, 102 108 C95 94, 96 74, 99 58 Z"
+            fill="#c97489"
+          />
+          <path
+            d="M105 62 Q103 82 106 102 M114 58 Q112 84 114 106 M122 62 Q125 82 121 102"
+            stroke="#a8566b"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          {lookAt === "left" && <ellipse cx="100" cy="60" rx="2.8" ry="3.8" fill="#f0d0bc" />}
+          {lookAt === "right" && <ellipse cx="126" cy="60" rx="2.8" ry="3.8" fill="#f0d0bc" />}
+          <circle cx="122" cy="54" r="3" fill="#f0d799" />
+        </g>
       </g>
 
       {/* Holding hands glow */}
