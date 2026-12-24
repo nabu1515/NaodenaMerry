@@ -51,7 +51,7 @@ const BAY_DEPTH = 440;
 const HALF_WIDTH = 340;
 const FRAME_WALL_INSET = 12;
 // Comfortable viewing distance in front of the active wall (NOT on the far opposite wall)
-const COUPLE_VIEW_OFFSET_X = 125;
+const COUPLE_VIEW_OFFSET_X = 148;
 
 const FALLBACK_STATION: MemoryStation = {
   index: 0,
@@ -721,11 +721,11 @@ export function Gallery({
                       }}
                     >
                       <MuseumCouple
-                        pose="walk-away"
+                        pose={couple.walking || couple.lookAt === "center" ? "walk-away" : "view-photo"}
                         walking={couple.walking}
                         hasBouquet={true}
                         lookAt={couple.lookAt}
-                        className="scale-[0.88] sm:scale-[0.96]"
+                        className="scale-[0.9] sm:scale-[0.98]"
                       />
                     </div>
                   </div>
