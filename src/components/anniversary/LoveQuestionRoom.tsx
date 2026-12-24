@@ -1,8 +1,8 @@
 import { ArrowLeft, Heart, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { HER_NAME, type SecretNote } from "@/lib/anniversary";
-import { MuseumCouple } from "./MuseumCouple";
+import { MuseumCouple, SoloManWaiting, SoloWomanWalking } from "./MuseumCouple";
 
 const NO_STAGES = [
   { text: "Do you love me? ♥", mood: "happy", yesScale: 1, noScale: 1 },
@@ -91,9 +91,23 @@ export function LoveQuestionRoom({
   onExit: () => void;
   onBackToGallery: () => void;
 }) {
+  const [curtainsOpen, setCurtainsOpen] = useState(false);
+  const [sheArrived, setSheArrived] = useState(false);
+  const [screenLit, setScreenLit] = useState(false);
   const [noCount, setNoCount] = useState(0);
   const [answeredYes, setAnsweredYes] = useState(false);
   const [showLetter, setShowLetter] = useState(false);
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setCurtainsOpen(true), 220);
+    const t2 = window.setTimeout(() => setSheArrived(true), 2250);
+    const t3 = window.setTimeout(() => setScreenLit(true), 2650);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, []);
 
   const stage = NO_STAGES[Math.min(noCount, NO_STAGES.length - 1)];
 
@@ -105,9 +119,25 @@ export function LoveQuestionRoom({
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-linear-to-b from-[#2b0916] via-[#59142c] to-[#3c0f20]">
       {/* === 3D CANDLELIT BURGUNDY ROOM BACKGROUND === */}
       <div className={`relative flex h-full w-full flex-col items-center justify-center transition-all duration-700 ${showLetter ? "scale-[1.03] blur-md brightness-75" : ""}`}>
-        {/* Ceiling gold rail + light bar */}
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-linear-to-b from-[#17050c] to-transparent">
-          <div className="mx-auto mt-10 h-1.5 w-2/3 rounded-full bg-amber-100/90 shadow-[0_0_24px_rgba(255,235,190,0.8)]" />
+        {/* Cinema marquee banner */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center bg-linear-to-b from-[#110308] to-transparent pt-12 sm:pt-5">
+          <p className="rounded-full border border-[#d9ba76]/50 bg-ink/80 px-4 py-1 text-[0.6rem] uppercase tracking-[0.38em] text-[#ecd59c] shadow-[0_0_24px_rgba(217,186,118,0.3)]">
+            {sheArrived ? "Now showing · For You" : "He is waiting for you inside…"}
+          </p>
+        </div>
+
+        {/* Tiered velvet cinema seat silhouettes */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[11%] flex justify-between px-2 opacity-85 sm:px-8">
+          <div className="flex gap-1.5 sm:gap-2.5">
+            <span className="block h-10 w-6 rounded-t-xl border-t border-[#c9a45c]/30 bg-[#56142c] shadow-md sm:h-14 sm:w-9" />
+            <span className="block h-10 w-6 rounded-t-xl border-t border-[#c9a45c]/30 bg-[#56142c] shadow-md sm:h-14 sm:w-9" />
+            <span className="block h-10 w-6 rounded-t-xl border-t border-[#c9a45c]/30 bg-[#56142c] shadow-md sm:h-14 sm:w-9" />
+          </div>
+          <div className="flex gap-1.5 sm:gap-2.5">
+            <span className="block h-10 w-6 rounded-t-xl border-t border-[#c9a45c]/30 bg-[#56142c] shadow-md sm:h-14 sm:w-9" />
+            <span className="block h-10 w-6 rounded-t-xl border-t border-[#c9a45c]/30 bg-[#56142c] shadow-md sm:h-14 sm:w-9" />
+            <span className="block h-10 w-6 rounded-t-xl border-t border-[#c9a45c]/30 bg-[#56142c] shadow-md sm:h-14 sm:w-9" />
+          </div>
         </div>
 
         {/* Gold baseboard along far wall */}
@@ -154,7 +184,11 @@ export function LoveQuestionRoom({
 
         {/* === MAIN GOLD-FRAMED INTERACTIVE SCREEN ("Do you love me?") === */}
         <div className="relative z-10 -mt-20 flex w-[92%] max-w-2xl flex-col items-center">
-          <div className="w-full rounded-xl border-4 border-[#c9a45c] bg-[#fff2f6] p-6 text-center shadow-[0_24px_70px_-10px_rgba(0,0,0,0.85),0_0_40px_rgba(255,210,225,0.22)] sm:p-10">
+          <div
+            className={`w-full rounded-xl border-4 border-[#c9a45c] bg-[#fff2f6] p-6 text-center shadow-[0_24px_80px_-10px_rgba(0,0,0,0.9),0_0_55px_rgba(255,210,225,0.28)] transition-all duration-700 sm:p-10 ${
+              screenLit ? "opacity-100 scale-100" : "opacity-40 scale-[0.98]"
+            }`}
+          >
             <div className="flex justify-center">
               <CuteCat mood={answeredYes ? "love" : stage.mood} />
             </div>
@@ -224,10 +258,38 @@ export function LoveQuestionRoom({
           </span>
         </button>
 
-        {/* Couple standing together on the pink petal carpet holding the roses */}
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
-          <MuseumCouple pose="walk-away" hasBouquet={true} className="scale-[0.78] sm:scale-[0.9]" />
-        </div>
+        {!sheArrived ? (
+          <>
+            <div className="pointer-events-none absolute bottom-[21%] left-1/2 z-10 -translate-x-[72%]">
+              <SoloManWaiting className="scale-[0.76] sm:scale-[0.88]" />
+            </div>
+            <div
+              className="pointer-events-none absolute left-1/2 z-20 transition-all duration-[2000ms] ease-out"
+              style={{
+                bottom: curtainsOpen ? "20%" : "1%",
+                transform: `translateX(${curtainsOpen ? "-2%" : "-50%"}) scale(${curtainsOpen ? 0.78 : 1.05})`,
+              }}
+            >
+              <SoloWomanWalking walking={true} />
+            </div>
+          </>
+        ) : (
+          <div className="animate-rise pointer-events-none absolute bottom-[18%] left-1/2 z-10 -translate-x-1/2">
+            <MuseumCouple pose="walk-away" hasBouquet={true} className="scale-[0.78] sm:scale-[0.9]" />
+          </div>
+        )}
+
+        {/* Parting red velvet cinema curtains */}
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-y-0 left-0 z-30 w-1/2 bg-linear-to-r from-[#2c0512] via-[#6d132e] to-[#4a0b1f] shadow-2xl transition-transform duration-[1100ms] ease-in-out"
+          style={{ transform: curtainsOpen ? "translateX(-92%)" : "translateX(0%)" }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-y-0 right-0 z-30 w-1/2 bg-linear-to-l from-[#2c0512] via-[#6d132e] to-[#4a0b1f] shadow-2xl transition-transform duration-[1100ms] ease-in-out"
+          style={{ transform: curtainsOpen ? "translateX(92%)" : "translateX(0%)" }}
+        />
       </div>
 
       {/* === TOP NAVIGATION BAR === */}
@@ -294,7 +356,7 @@ export function LoveQuestionRoom({
                 onClick={() => setShowLetter(false)}
                 className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[#2d121d]/25 px-4 text-xs uppercase tracking-[0.2em] text-[#451d2c] transition-colors hover:bg-[#2d121d]/10"
               >
-                <ArrowLeft className="size-3.5" /> Back to room
+                <ArrowLeft className="size-3.5" /> Back to cinema
               </button>
               <button
                 type="button"
