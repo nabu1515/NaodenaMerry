@@ -106,6 +106,7 @@ function buildStation(index: number): MemoryStation {
 
 function computeCameraPose(
   station: MemoryStation | undefined,
+  coupleState: CoupleState,
   viewportW: number,
   viewportH: number,
 ): CameraPose {
@@ -114,18 +115,30 @@ function computeCameraPose(
   const safeH = Math.max(480, Number.isFinite(viewportH) ? viewportH : 844);
   const isPortrait = safeW < 640 || safeH > safeW * 1.15;
 
-  // Dynamic perspective (FOV) & clamped yaw/pitch so header, frame, couple, and caption never overlap
   const perspective = isPortrait
     ? clamp(safeW * 2.15, 760, 960)
     : clamp(safeW * 0.92, 980, 1220);
 
-  // Camera follows slightly to the opposite side of the couple (over-the-shoulder 3/4 perspective)
-  const rawYaw = s.side === "left" ? (isPortrait ? 9 : 13) : isPortrait ? -9 : -13;
-  const yaw = clamp(rawYaw, isPortrait ? -11 : -16, isPortrait ? 11 : 16);
+  // Phase 1 (Walk): Follow straight behind the couple down the corridor center with zero drift.
+  if (coupleState.walking || coupleState.lookAt === "center") {
+    return {
+      perspective,
+      originY: isPortrait ? 43 : 45,
+      pitch: -1,
+      yaw: 0,
+      tx: 0,
+      ty: isPortrait ? 42 : 18,
+      tz: -coupleState.z - (isPortrait ? 490 : 410),
+    };
+  }
+
+  // Phase 2 (Pause & View): Move closer to the active picture right behind their shoulder.
+  const rawYaw = s.side === "left" ? (isPortrait ? 12 : 16) : isPortrait ? -12 : -16;
+  const yaw = clamp(rawYaw, isPortrait ? -13 : -18, isPortrait ? 13 : 18);
   const pitch = clamp(isPortrait ? -3 : -2, -6, 6);
 
-  const shoulderOffsetX = s.side === "left" ? (isPortrait ? 48 : 74) : isPortrait ? -48 : -74;
-  const viewDist = isPortrait ? 640 : 520;
+  const shoulderOffsetX = s.side === "left" ? (isPortrait ? 68 : 96) : isPortrait ? -68 : -96;
+  const viewDist = isPortrait ? 495 : 410;
 
   return {
     perspective,
@@ -133,7 +146,7 @@ function computeCameraPose(
     pitch,
     yaw,
     tx: shoulderOffsetX,
-    ty: isPortrait ? 52 : 24,
+    ty: isPortrait ? 48 : 22,
     tz: -s.frameZ - viewDist,
   };
 }
@@ -288,14 +301,14 @@ export function Gallery({
 
   const cameraPose: CameraPose = useMemo(() => {
     try {
-      const next = computeCameraPose(activeStation, viewport.width, viewport.height);
+      const next = computeCameraPose(activeStation, couple, viewport.width, viewport.height);
       lastValidCameraRef.current = next;
       return next;
     } catch (err) {
       console.error("Camera pose fallback triggered", err);
       return lastValidCameraRef.current;
     }
-  }, [activeStation, viewport.width, viewport.height]);
+  }, [activeStation, couple, viewport.width, viewport.height]);
 
   // Keep couple synced when entering the corridor
   useEffect(() => {
@@ -541,7 +554,9 @@ export function Gallery({
                     style={{
                       transformStyle: "preserve-3d",
                       transform: `rotateX(${cameraPose.pitch}deg) rotateY(${cameraPose.yaw}deg) translate3d(${cameraPose.tx}px, ${cameraPose.ty}px, ${cameraPose.tz}px)`,
-                      transition: "transform 820ms cubic-bezier(0.22, 1, 0.36, 1)",
+                      transition: couple.walking
+                        ? "transform 580ms cubic-bezier(0.22, 1, 0.36, 1)"
+                        : "transform 440ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }}
                   >
                     {/* CEILING */}
