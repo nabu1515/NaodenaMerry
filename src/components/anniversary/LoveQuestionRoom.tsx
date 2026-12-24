@@ -6,12 +6,12 @@ import { MuseumCouple, SoloManWaiting, SoloWomanWalking } from "./MuseumCouple";
 
 const NO_STAGES = [
   { text: "Do you love me? ♥", mood: "happy", yesScale: 1, noScale: 1 },
-  { text: "Wait... are you sure? 🥺", mood: "worried", yesScale: 1.18, noScale: 0.9 },
-  { text: "nah that's not right...", mood: "silly", yesScale: 1.38, noScale: 0.78 },
-  { text: "try again 😭", mood: "cry", yesScale: 1.58, noScale: 0.68 },
-  { text: "be serious...", mood: "serious", yesScale: 1.78, noScale: 0.58 },
-  { text: "okay now you're just playing...", mood: "smug", yesScale: 1.98, noScale: 0.5 },
-  { text: "okay last chance...", mood: "beg", yesScale: 2.18, noScale: 0.44 },
+  { text: "Wait... are you sure? 🥺", mood: "worried", yesScale: 1.1, noScale: 0.92 },
+  { text: "nah that's not right...", mood: "silly", yesScale: 1.2, noScale: 0.84 },
+  { text: "try again 😭", mood: "cry", yesScale: 1.28, noScale: 0.76 },
+  { text: "be serious...", mood: "serious", yesScale: 1.36, noScale: 0.68 },
+  { text: "okay now you're just playing...", mood: "smug", yesScale: 1.44, noScale: 0.6 },
+  { text: "okay last chance...", mood: "beg", yesScale: 1.52, noScale: 0.52 },
 ] as const;
 
 function CuteCat({ mood }: { mood: string }) {
@@ -63,12 +63,12 @@ function CuteCat({ mood }: { mood: string }) {
 }
 
 const CANDLE_POSITIONS = [
-  { side: "left", bottom: "8%", offset: "11%", size: "h-14 w-3.5" },
-  { side: "left", bottom: "20%", offset: "18%", size: "h-11 w-3" },
-  { side: "left", bottom: "32%", offset: "24%", size: "h-9 w-2.5" },
-  { side: "right", bottom: "8%", offset: "11%", size: "h-14 w-3.5" },
-  { side: "right", bottom: "20%", offset: "18%", size: "h-11 w-3" },
-  { side: "right", bottom: "32%", offset: "24%", size: "h-9 w-2.5" },
+  { side: "left", bottom: "6%", offset: "5%", size: "h-12 w-3" },
+  { side: "left", bottom: "18%", offset: "11%", size: "h-10 w-2.5" },
+  { side: "left", bottom: "30%", offset: "17%", size: "h-8 w-2.5" },
+  { side: "right", bottom: "6%", offset: "5%", size: "h-12 w-3" },
+  { side: "right", bottom: "18%", offset: "11%", size: "h-10 w-2.5" },
+  { side: "right", bottom: "30%", offset: "17%", size: "h-8 w-2.5" },
 ] as const;
 
 const PETALS = [
@@ -121,8 +121,8 @@ export function LoveQuestionRoom({
       <div className={`relative flex h-full w-full flex-col items-center justify-center transition-all duration-700 ${showLetter ? "scale-[1.03] blur-md brightness-75" : ""}`}>
         {/* Cinema marquee banner */}
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center bg-linear-to-b from-[#110308] to-transparent pt-12 sm:pt-5">
-          <p className="rounded-full border border-[#d9ba76]/50 bg-ink/80 px-4 py-1 text-[0.6rem] uppercase tracking-[0.38em] text-[#ecd59c] shadow-[0_0_24px_rgba(217,186,118,0.3)]">
-            {sheArrived ? "Now showing · For You" : "He is waiting for you inside…"}
+          <p className="rounded-full border border-[#d9ba76]/50 bg-ink/80 px-4 py-1 text-[0.6rem] uppercase tracking-[0.34em] text-[#ecd59c] shadow-[0_0_24px_rgba(217,186,118,0.3)]">
+            {sheArrived ? "2027 Anniversary · For You" : "He is waiting for you…"}
           </p>
         </div>
 
@@ -183,7 +183,7 @@ export function LoveQuestionRoom({
         ))}
 
         {/* === MAIN GOLD-FRAMED INTERACTIVE SCREEN ("Do you love me?") === */}
-        <div className="relative z-10 -mt-20 flex w-[92%] max-w-2xl flex-col items-center">
+        <div className="relative z-10 -mt-32 flex w-[92%] max-w-2xl flex-col items-center sm:-mt-20">
           <div
             className={`w-full rounded-xl border-4 border-[#c9a45c] bg-[#fff2f6] p-6 text-center shadow-[0_24px_80px_-10px_rgba(0,0,0,0.9),0_0_55px_rgba(255,210,225,0.28)] transition-all duration-700 sm:p-10 ${
               screenLit ? "opacity-100 scale-100" : "opacity-40 scale-[0.98]"
@@ -260,22 +260,22 @@ export function LoveQuestionRoom({
 
         {!sheArrived ? (
           <>
-            <div className="pointer-events-none absolute bottom-[21%] left-1/2 z-10 -translate-x-[72%]">
-              <SoloManWaiting className="scale-[0.76] sm:scale-[0.88]" />
+            <div className="pointer-events-none absolute bottom-[11%] left-1/2 z-10 -translate-x-[72%] sm:bottom-[15%]">
+              <SoloManWaiting className="scale-[0.68] sm:scale-[0.86]" />
             </div>
             <div
               className="pointer-events-none absolute left-1/2 z-20 transition-all duration-[2000ms] ease-out"
               style={{
-                bottom: curtainsOpen ? "20%" : "1%",
-                transform: `translateX(${curtainsOpen ? "-2%" : "-50%"}) scale(${curtainsOpen ? 0.78 : 1.05})`,
+                bottom: curtainsOpen ? "10%" : "-2%",
+                transform: `translateX(${curtainsOpen ? "-4%" : "-50%"}) scale(${curtainsOpen ? 0.68 : 0.96})`,
               }}
             >
               <SoloWomanWalking walking={true} />
             </div>
           </>
         ) : (
-          <div className="animate-rise pointer-events-none absolute bottom-[18%] left-1/2 z-10 -translate-x-1/2">
-            <MuseumCouple pose="walk-away" hasBouquet={true} className="scale-[0.78] sm:scale-[0.9]" />
+          <div className="animate-rise pointer-events-none absolute bottom-[9%] left-1/2 z-10 -translate-x-1/2 sm:bottom-[14%]">
+            <MuseumCouple pose="walk-away" hasBouquet={true} className="scale-[0.7] sm:scale-[0.88]" />
           </div>
         )}
 
@@ -356,7 +356,7 @@ export function LoveQuestionRoom({
                 onClick={() => setShowLetter(false)}
                 className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[#2d121d]/25 px-4 text-xs uppercase tracking-[0.2em] text-[#451d2c] transition-colors hover:bg-[#2d121d]/10"
               >
-                <ArrowLeft className="size-3.5" /> Back to cinema
+                <ArrowLeft className="size-3.5" /> Back to 2027 Anniversary
               </button>
               <button
                 type="button"
